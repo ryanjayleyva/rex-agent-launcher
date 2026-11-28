@@ -12,17 +12,30 @@
 #   enter         launch the agent, or open its install page if it is missing
 #   1-9           launch the Nth installed agent
 #   i, tab        show or hide the agents that are not installed
+#   /, a letter   start filtering by name. Any letter except j, k, and i starts
+#                 a filter with that letter. Use / to filter by j, k, or i.
+#
+# While filtering:
+#   type          narrow the list to agents whose name contains the text
+#   up/down       move the selection (ctrl+p and ctrl+n work too)
+#   enter         launch the selected agent
+#   backspace     delete a character, or stop filtering when the text is empty
+#   esc           clear the filter and show the full list
 
 agents_file=${1:-${0:A:h:h}/agents.conf}
 
-# Lines used by the title, directory, column header, and footer around the
-# agent rows.
+# Lines used by the title, directory, filter, column header, and footer around
+# the agent rows.
 reserved_lines=10
 launch_label="Launch in "
+
+# Width of the " ● 1   " that comes before the name on every agent row.
+row_prefix_width=7
 
 bold=$'\033[1m'
 dim=$'\033[2m'
 normal=$'\033[22m'
+invert=$'\033[7m'
 # The selected row sets both colors so it reads on light and dark themes.
 selected_style=$'\033[48;5;238m\033[38;5;255m'
 selected_text=$'\033[22m\033[38;5;255m'
@@ -37,11 +50,15 @@ agent_bins=()       # binary found on PATH, empty when not installed
 agent_shortcuts=()  # 1-9 for the first nine installed agents, empty otherwise
 typeset -A agent_for_shortcut
 
-selected=1          # index into the agent arrays above
+selected=1          # index into the agent arrays above, 0 when nothing matches
 first_visible=1     # position in $view of the first drawn row
 show_missing=0      # 1 when the "Not installed" group is expanded
-installed_count=0
-missing_count=0
+installed_count=0   # agents on PATH, ignoring the filter
+missing_count=0     # agents not on PATH, ignoring the filter
+installed_match_count=0
+missing_match_count=0
+filtering=0         # 1 while the user is typing a filter
+filter_query=""
 message=""
 
 # Rows on screen, top to bottom. A positive entry is an agent index and can be
@@ -92,17 +109,6 @@ load_agents() {
   (( skipped )) && message="Skipped $skipped malformed line(s) in $agents_file"
 }
 
-# Start on the first installed agent.
-select_first_installed() {
-  local i
-  for i in {1..$agent_count}; do
-    if [[ -n $agent_bins[i] ]]; then
-      selected=$i
-      return
-    fi
-  done
-}
-
 # Count the groups and expand the missing one when nothing is installed,
 # because otherwise there would be nothing to select.
 count_groups() {
@@ -117,26 +123,53 @@ count_groups() {
   (( installed_count == 0 )) && show_missing=1
 }
 
-# Rebuild $view: installed agents first, then the not installed group.
+# Succeed when the agent's name contains the filter text, ignoring case.
+agent_matches_filter() {
+  local agent=$1
+  [[ ${(L)agent_names[agent]} == *"${(L)filter_query}"* ]]
+}
+
+# Select the first agent in the view, or nothing (0) when the filter matches
+# no agent.
+select_first_listed() {
+  local entry
+  selected=0
+  for entry in $view; do
+    if (( entry > 0 )); then
+      selected=$entry
+      return
+    fi
+  done
+}
+
+# Rebuild $view from the agents that match the filter: installed agents first,
+# then the not installed group. That group stays collapsed unless the user
+# expanded it or is filtering, so a match is never hidden.
 build_view() {
   local i
-  view=(-1)
-  for i in {1..$agent_count}; do
-    [[ -n $agent_bins[i] ]] && view+=($i)
-  done
+  local installed_matches=() missing_matches=()
 
-  if (( missing_count > 0 )); then
-    view+=(-2)
-    if (( show_missing )); then
-      for i in {1..$agent_count}; do
-        [[ -z $agent_bins[i] ]] && view+=($i)
-      done
+  for i in {1..$agent_count}; do
+    agent_matches_filter $i || continue
+    if [[ -n $agent_bins[i] ]]; then
+      installed_matches+=($i)
+    else
+      missing_matches+=($i)
     fi
+  done
+  installed_match_count=${#installed_matches}
+  missing_match_count=${#missing_matches}
+
+  view=()
+  (( installed_match_count )) && view+=(-1 $installed_matches)
+  if (( missing_match_count )); then
+    view+=(-2)
+    (( show_missing || ${#filter_query} )) && view+=($missing_matches)
   fi
 
-  # Collapsing the group can hide the selected agent.
+  # Collapsing the group or filtering can hide the selected agent.
   if (( ! ${view[(Ie)$selected]} )); then
-    select_first_installed
+    select_first_listed
   fi
 }
 
@@ -149,6 +182,8 @@ toggle_missing() {
 
 # Move the selection by $1 (1 or -1), skipping headings.
 move_selection() {
+  (( selected == 0 )) && return
+
   local step=$1
   local next=$(( ${view[(ie)$selected]} + step ))
   while (( next >= 1 && next <= ${#view} )); do
@@ -160,19 +195,93 @@ move_selection() {
   done
 }
 
-# Read one key into $key. Translate arrow keys to "up" and "down".
+# Re-list the agents after the filter text changed and select the first match.
+apply_filter() {
+  build_view
+  select_first_listed
+}
+
+# Add a typed character to the filter text.
+append_to_filter() {
+  filter_query+=$1
+  apply_filter
+}
+
+# Delete the last filter character, or stop filtering when there is none.
+delete_filter_character() {
+  if [[ -z $filter_query ]]; then
+    stop_filter
+    return
+  fi
+  filter_query=${filter_query%?}
+  apply_filter
+}
+
+# Stop filtering and show the full list again.
+stop_filter() {
+  filtering=0
+  filter_query=""
+  build_view
+}
+
+# Read one key into $key. Name the keys that need it: "up", "down", and
+# "escape" for a lone escape. Other escape sequences become an empty key.
 read_key() {
-  local rest=""
+  local sequence="" next
   read -rsk1 key || return 1
   [[ $key == $'\e' ]] || return 0
 
-  # Arrow keys send two more characters right after the escape.
-  read -rsk2 -t 0.05 rest
-  case $rest in
+  # A lone escape key has nothing after it.
+  if ! read -rsk1 -t 0.05 next; then
+    key=escape
+    return 0
+  fi
+
+  # Read the rest of the sequence: "[" runs up to a letter or "~" ("[A",
+  # "[3~"), and "O" is followed by one more character ("OA").
+  sequence=$next
+  if [[ $next == '[' ]]; then
+    while read -rsk1 -t 0.05 next; do
+      sequence+=$next
+      [[ $next == [A-Za-z~] ]] && break
+    done
+  elif [[ $next == 'O' ]]; then
+    read -rsk1 -t 0.05 next && sequence+=$next
+  fi
+
+  case $sequence in
     '[A'|'OA') key=up ;;
     '[B'|'OB') key=down ;;
     *) key="" ;;
   esac
+}
+
+# Draw one agent row. The selected row is a bar as wide as the terminal.
+draw_agent_row() {
+  local agent=$1 columns=$2
+  local shortcut=${agent_shortcuts[agent]:-·}
+  local glyph glyph_color name_color pad
+
+  if [[ -n $agent_bins[agent] ]]; then
+    glyph=●
+    glyph_color=$green
+    name_color=""
+  else
+    glyph=○
+    glyph_color=$dim
+    name_color=$dim
+  fi
+
+  if (( agent == selected )); then
+    # Pad the bar to the terminal width, minus one cell so the line never wraps.
+    pad=$(( columns - 1 - row_prefix_width - ${#agent_names[agent]} ))
+    (( pad < 0 )) && pad=0
+    printf '%s %s%s%s %-3s %s%*s%s\n' \
+      $selected_style $glyph_color $glyph $selected_text $shortcut $agent_names[agent] $pad '' $reset
+  else
+    printf ' %s%s%s %-3s %s%s%s\n' \
+      $glyph_color $glyph $reset $shortcut $name_color $agent_names[agent] $reset
+  fi
 }
 
 # Redraw the whole screen.
@@ -191,6 +300,9 @@ draw() {
   (( top_pos > 1 && view[top_pos - 1] < 0 )) && (( top_pos-- ))
   (( top_pos < first_visible )) && first_visible=$top_pos
   (( selected_pos >= first_visible + visible_rows )) && first_visible=$(( selected_pos - visible_rows + 1 ))
+  # A shorter list, such as after filtering, must not leave blank rows at the end.
+  (( first_visible + visible_rows - 1 > ${#view} )) && first_visible=$(( ${#view} - visible_rows + 1 ))
+  (( first_visible < 1 )) && first_visible=1
   local last_visible=$(( first_visible + visible_rows - 1 ))
 
   printf '\033[2J\033[H\033[?25l'
@@ -208,55 +320,45 @@ draw() {
 
   print -r -- "${bold}Rex Agent Launcher${reset}"
   print -r -- "${dim}${launch_label}${launch_dir}${reset}"
-  print
+  if (( filtering )); then
+    print -r -- "${bold}/${reset}${filter_query}${invert} ${reset}"
+  else
+    print
+  fi
   printf '%s   %-3s %s%s\n' $dim '#' 'Agents' $reset
 
-  local pos i shortcut glyph glyph_color name_color pad
-  for pos in {$first_visible..$last_visible}; do
-    i=$view[pos]
+  local pos entry
+  for (( pos = first_visible; pos <= last_visible; pos++ )); do
+    entry=$view[pos]
 
-    if (( i == -1 )); then
-      print -r -- "${bold}Installed (${installed_count})${reset}"
-      continue
-    elif (( i == -2 )); then
-      if (( show_missing )); then
-        print -r -- "${bold}Not installed (${missing_count})${reset}${dim}  i: hide${reset}"
+    if (( entry == -1 )); then
+      print -r -- "${bold}Installed (${installed_match_count})${reset}"
+    elif (( entry == -2 )); then
+      # Filtering lists every match, so there is nothing to show or hide.
+      if [[ -n $filter_query ]]; then
+        print -r -- "${bold}Not installed (${missing_match_count})${reset}"
+      elif (( show_missing )); then
+        print -r -- "${bold}Not installed (${missing_match_count})${reset}${dim}  i: hide${reset}"
       else
-        print -r -- "${bold}Not installed (${missing_count})${reset}${dim}  i: show${reset}"
+        print -r -- "${bold}Not installed (${missing_match_count})${reset}${dim}  i: show${reset}"
       fi
-      continue
-    fi
-
-    shortcut=${agent_shortcuts[i]:-·}
-    if [[ -n $agent_bins[i] ]]; then
-      glyph=●
-      glyph_color=$green
-      name_color=""
     else
-      glyph=○
-      glyph_color=$dim
-      name_color=$dim
-    fi
-
-    if (( i == selected )); then
-      # Pad the bar to the terminal width, minus one cell so the line never wraps.
-      pad=$(( ${terminal_columns:-80} - 1 - 7 - ${#agent_names[i]} ))
-      (( pad < 0 )) && pad=0
-      printf '%s %s%s%s %-3s %s%*s%s\n' \
-        $selected_style $glyph_color $glyph $selected_text $shortcut $agent_names[i] $pad '' $reset
-    else
-      printf ' %s%s%s %-3s %s%s%s\n' \
-        $glyph_color $glyph $reset $shortcut $name_color $agent_names[i] $reset
+      draw_agent_row $entry ${terminal_columns:-80}
     fi
   done
+  (( ${#view} == 0 )) && print -r -- "${dim}No agents match \"${filter_query}\"${reset}"
 
   print
-  if [[ -n $agent_bins[selected] ]]; then
-    print
-  else
+  if (( selected > 0 )) && [[ -z $agent_bins[selected] ]]; then
     print -r -- "${dim}Install: ${agent_urls[selected]}${reset}"
+  else
+    print
   fi
-  print -r -- "${dim}j/k move  enter launch or install  1-9 launch${reset}"
+  if (( filtering )); then
+    print -r -- "${dim}type to filter  up/down move  enter launch  esc clear${reset}"
+  else
+    print -r -- "${dim}j/k move  enter launch or install  1-9 launch  / filter${reset}"
+  fi
   if [[ -n $message ]]; then
     print
     print -r -- "${yellow}${message}${reset}"
@@ -265,6 +367,9 @@ draw() {
 
 # Launch the selected agent, or open its install page if it is missing.
 launch_selected() {
+  # The filter can match no agent.
+  (( selected == 0 )) && return
+
   local name=$agent_names[$selected]
   local bin=$agent_bins[$selected]
   local url=$agent_urls[$selected]
@@ -281,6 +386,36 @@ launch_selected() {
   fi
 }
 
+# Act on $key while browsing the list.
+handle_browse_key() {
+  local index
+
+  case $key in
+    j|down) move_selection 1 ;;
+    k|up)   move_selection -1 ;;
+    i|$'\t') toggle_missing ;;
+    [1-9])
+      index=${agent_for_shortcut[$key]}
+      [[ -n $index ]] && { selected=$index; launch_selected }
+      ;;
+    $'\n'|$'\r') launch_selected ;;
+    /) filtering=1 ;;
+    [[:alpha:]]) filtering=1; append_to_filter "$key" ;;
+  esac
+}
+
+# Act on $key while typing a filter.
+handle_filter_key() {
+  case $key in
+    up|$'\020')   move_selection -1 ;;  # ctrl+p
+    down|$'\016') move_selection 1 ;;   # ctrl+n
+    escape)       stop_filter ;;
+    $'\n'|$'\r')  launch_selected ;;
+    $'\177'|$'\b') delete_filter_character ;;
+    *) [[ $key == [[:print:]] ]] && append_to_filter "$key" ;;
+  esac
+}
+
 if [[ ! -r $agents_file ]]; then
   print -u2 "agent-picker: cannot read agents file: $agents_file"
   exit 1
@@ -292,9 +427,9 @@ if (( agent_count == 0 )); then
   print -u2 "agent-picker: no valid agents in $agents_file"
   exit 1
 fi
-select_first_installed
 count_groups
 build_view
+select_first_listed
 
 # Restore the cursor on exit, including when the terminal closes or Ctrl-C hits.
 trap 'printf "\033[?25h"' EXIT
@@ -305,14 +440,9 @@ while true; do
   read_key || exit 0
   message=""
 
-  case $key in
-    j|down) move_selection 1 ;;
-    k|up)   move_selection -1 ;;
-    i|$'\t') toggle_missing ;;
-    [1-9])
-      index=${agent_for_shortcut[$key]}
-      [[ -n $index ]] && { selected=$index; launch_selected }
-      ;;
-    $'\n'|$'\r') launch_selected ;;
-  esac
+  if (( filtering )); then
+    handle_filter_key
+  else
+    handle_browse_key
+  fi
 done
