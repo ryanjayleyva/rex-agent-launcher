@@ -18,6 +18,32 @@ local function root()
 	return source:match("^(.*)/init%.lua$") or "."
 end
 
+-- Where the focused terminal is. Rex's `pwd` only knows a directory the shell
+-- has announced (OSC 7), so it is empty for shells without that integration.
+-- Fall back to asking the OS where the foreground program, then the shell,
+-- actually is. Returns nil when nothing is known.
+local function focused_cwd(block_id)
+	local args = { block_id = block_id }
+
+	local ok, pwd = pcall(rex.block.call, "com.superlogical.terminal", "pwd", args)
+	if ok and pwd and pwd.pwd then
+		return pwd.pwd
+	end
+
+	local ok_process, info = pcall(rex.block.call, "com.superlogical.terminal", "process", args)
+	if ok_process and info then
+		if info.foreground and info.foreground.cwd then
+			return info.foreground.cwd
+		end
+		local shell = info.ancestors and info.ancestors[1]
+		if shell and shell.cwd then
+			return shell.cwd
+		end
+	end
+
+	return nil
+end
+
 function M.setup(opts)
 	opts = opts or {}
 	local dir = root()
@@ -35,8 +61,7 @@ function M.setup(opts)
 		category = "Agents",
 
 		run = function(ctx)
-			local pwd = rex.block.call("com.superlogical.terminal", "pwd", { block_id = ctx.block_id })
-			local cwd = pwd and pwd.pwd
+			local cwd = focused_cwd(ctx.block_id)
 
 			return rex.session.new_layer({
 				bounds = bounds,
