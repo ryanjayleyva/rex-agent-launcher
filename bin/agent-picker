@@ -15,10 +15,10 @@
 
 agents_file=${1:-${0:A:h:h}/agents.conf}
 
-issues_url=https://github.com/ryanjayleyva/rex-agent-launcher/issues
-
-# Lines used by the title, column header, and footer around the agent rows.
+# Lines used by the title, directory, column header, and footer around the
+# agent rows.
 reserved_lines=10
+launch_label="Launch in "
 
 bold=$'\033[1m'
 dim=$'\033[2m'
@@ -194,7 +194,20 @@ draw() {
   local last_visible=$(( first_visible + visible_rows - 1 ))
 
   printf '\033[2J\033[H\033[?25l'
+  # Show where the agent will start, with $HOME shortened to ~. Trim long paths
+  # from the left so the end of the path stays visible.
+  local launch_dir=$PWD
+  if [[ -n $HOME && ( $PWD == $HOME || $PWD == $HOME/* ) ]]; then
+    launch_dir="~${PWD#$HOME}"
+  fi
+  local max_dir=$(( ${terminal_columns:-80} - 1 - ${#launch_label} ))
+  if (( ${#launch_dir} > max_dir )); then
+    (( max_dir < 2 )) && max_dir=2
+    launch_dir="…${launch_dir: -$(( max_dir - 1 ))}"
+  fi
+
   print -r -- "${bold}Rex Agent Launcher${reset}"
+  print -r -- "${dim}${launch_label}${launch_dir}${reset}"
   print
   printf '%s   %-3s %s%s\n' $dim '#' 'Agents' $reset
 
@@ -243,8 +256,7 @@ draw() {
   else
     print -r -- "${dim}Install: ${agent_urls[selected]}${reset}"
   fi
-  print -r -- "${dim}j/k or arrows: move  enter: launch or open install page  1-9: launch installed  i: show/hide not installed  ctrl+a>x: close${reset}"
-  print -r -- "${dim}Found a bug? Submit an issue: ${issues_url}${reset}"
+  print -r -- "${dim}j/k move  enter launch or install  1-9 launch${reset}"
   if [[ -n $message ]]; then
     print
     print -r -- "${yellow}${message}${reset}"
