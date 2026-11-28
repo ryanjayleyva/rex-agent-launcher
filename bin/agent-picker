@@ -11,6 +11,7 @@
 #   j/k, down/up  move the selection
 #   enter         launch the agent, or open its install page if it is missing
 #   1-9           launch the Nth installed agent
+#   i, tab        show or hide the agents that are not installed
 
 agents_file=${1:-${0:A:h:h}/agents.conf}
 
@@ -33,9 +34,16 @@ agent_bins=()       # binary found on PATH, empty when not installed
 agent_shortcuts=()  # 1-9 for the first nine installed agents, empty otherwise
 typeset -A agent_for_shortcut
 
-selected=1
-first_visible=1
+selected=1          # index into the agent arrays above
+first_visible=1     # position in $view of the first drawn row
+show_missing=0      # 1 when the "Not installed" group is expanded
+installed_count=0
+missing_count=0
 message=""
+
+# Rows on screen, top to bottom. A positive entry is an agent index and can be
+# selected. -1 is the "Installed" heading and -2 the "Not installed" heading.
+view=()
 
 # Load the agent definitions, skipping blank, comment, and malformed lines.
 load_agents() {
@@ -92,6 +100,63 @@ select_first_installed() {
   done
 }
 
+# Count the groups and expand the missing one when nothing is installed,
+# because otherwise there would be nothing to select.
+count_groups() {
+  local i
+  for i in {1..$agent_count}; do
+    if [[ -n $agent_bins[i] ]]; then
+      (( installed_count++ ))
+    else
+      (( missing_count++ ))
+    fi
+  done
+  (( installed_count == 0 )) && show_missing=1
+}
+
+# Rebuild $view: installed agents first, then the not installed group.
+build_view() {
+  local i
+  view=(-1)
+  for i in {1..$agent_count}; do
+    [[ -n $agent_bins[i] ]] && view+=($i)
+  done
+
+  if (( missing_count > 0 )); then
+    view+=(-2)
+    if (( show_missing )); then
+      for i in {1..$agent_count}; do
+        [[ -z $agent_bins[i] ]] && view+=($i)
+      done
+    fi
+  fi
+
+  # Collapsing the group can hide the selected agent.
+  if (( ! ${view[(Ie)$selected]} )); then
+    select_first_installed
+  fi
+}
+
+# Show or hide the not installed group. Ignored when nothing is installed.
+toggle_missing() {
+  (( installed_count == 0 || missing_count == 0 )) && return
+  (( show_missing = ! show_missing ))
+  build_view
+}
+
+# Move the selection by $1 (1 or -1), skipping headings.
+move_selection() {
+  local step=$1
+  local next=$(( ${view[(ie)$selected]} + step ))
+  while (( next >= 1 && next <= ${#view} )); do
+    if (( view[next] > 0 )); then
+      selected=$view[next]
+      return
+    fi
+    (( next += step ))
+  done
+}
+
 # Read one key into $key. Translate arrow keys to "up" and "down".
 read_key() {
   local rest=""
@@ -114,11 +179,14 @@ draw() {
   local terminal_rows=${terminal_size%% *}
   local visible_rows=$(( ${terminal_rows:-24} - reserved_lines ))
   (( visible_rows < 3 )) && visible_rows=3
-  (( visible_rows > agent_count )) && visible_rows=$agent_count
+  (( visible_rows > ${#view} )) && visible_rows=${#view}
 
-  # Keep the selected row visible.
-  (( selected < first_visible )) && first_visible=$selected
-  (( selected >= first_visible + visible_rows )) && first_visible=$(( selected - visible_rows + 1 ))
+  # Keep the selected row visible, along with the heading right above it.
+  local selected_pos=${view[(ie)$selected]}
+  local top_pos=$selected_pos
+  (( top_pos > 1 && view[top_pos - 1] < 0 )) && (( top_pos-- ))
+  (( top_pos < first_visible )) && first_visible=$top_pos
+  (( selected_pos >= first_visible + visible_rows )) && first_visible=$(( selected_pos - visible_rows + 1 ))
   local last_visible=$(( first_visible + visible_rows - 1 ))
 
   printf '\033[2J\033[H\033[?25l'
@@ -126,8 +194,22 @@ draw() {
   print
   printf '%s  %-3s %-14s  %s%s\n' $dim '#' 'Agents' 'Status' $reset
 
-  local i shortcut state
-  for i in {$first_visible..$last_visible}; do
+  local pos i shortcut state
+  for pos in {$first_visible..$last_visible}; do
+    i=$view[pos]
+
+    if (( i == -1 )); then
+      print -r -- "${bold}Installed (${installed_count})${reset}"
+      continue
+    elif (( i == -2 )); then
+      if (( show_missing )); then
+        print -r -- "${bold}Not installed (${missing_count})${reset}${dim}  i: hide${reset}"
+      else
+        print -r -- "${bold}Not installed (${missing_count})${reset}${dim}  i: show${reset}"
+      fi
+      continue
+    fi
+
     shortcut=${agent_shortcuts[i]:-·}
     if [[ -n $agent_bins[i] ]]; then
       state="${green}Installed${reset}"
@@ -144,11 +226,11 @@ draw() {
 
   print
   if [[ -n $agent_bins[selected] ]]; then
-    print -r -- "${dim}${selected}/${agent_count}${reset}"
+    print
   else
-    print -r -- "${dim}${selected}/${agent_count}  Install: ${agent_urls[selected]}${reset}"
+    print -r -- "${dim}Install: ${agent_urls[selected]}${reset}"
   fi
-  print -r -- "${dim}j/k or arrows: move  enter: launch or open install page  1-9: launch installed  ctrl+a>x: close${reset}"
+  print -r -- "${dim}j/k or arrows: move  enter: launch or open install page  1-9: launch installed  i: show/hide not installed  ctrl+a>x: close${reset}"
   print -r -- "${dim}Found a bug? Submit an issue: ${issues_url}${reset}"
   if [[ -n $message ]]; then
     print
@@ -186,6 +268,8 @@ if (( agent_count == 0 )); then
   exit 1
 fi
 select_first_installed
+count_groups
+build_view
 
 # Restore the cursor on exit, including when the terminal closes or Ctrl-C hits.
 trap 'printf "\033[?25h"' EXIT
@@ -197,8 +281,9 @@ while true; do
   message=""
 
   case $key in
-    j|down) (( selected < agent_count )) && (( selected++ )) ;;
-    k|up)   (( selected > 1 )) && (( selected-- )) ;;
+    j|down) move_selection 1 ;;
+    k|up)   move_selection -1 ;;
+    i|$'\t') toggle_missing ;;
     [1-9])
       index=${agent_for_shortcut[$key]}
       [[ -n $index ]] && { selected=$index; launch_selected }
