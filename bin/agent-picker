@@ -22,7 +22,10 @@ reserved_lines=10
 
 bold=$'\033[1m'
 dim=$'\033[2m'
-invert=$'\033[7m'
+normal=$'\033[22m'
+# The selected row sets both colors so it reads on light and dark themes.
+selected_style=$'\033[48;5;238m\033[38;5;255m'
+selected_text=$'\033[22m\033[38;5;255m'
 green=$'\033[32m'
 yellow=$'\033[33m'
 reset=$'\033[0m'
@@ -177,6 +180,7 @@ draw() {
   # "stty size" prints "rows columns".
   local terminal_size=$(stty size 2>/dev/null)
   local terminal_rows=${terminal_size%% *}
+  local terminal_columns=${terminal_size##* }
   local visible_rows=$(( ${terminal_rows:-24} - reserved_lines ))
   (( visible_rows < 3 )) && visible_rows=3
   (( visible_rows > ${#view} )) && visible_rows=${#view}
@@ -192,9 +196,9 @@ draw() {
   printf '\033[2J\033[H\033[?25l'
   print -r -- "${bold}Rex Agent Launcher${reset}"
   print
-  printf '%s  %-3s %-14s  %s%s\n' $dim '#' 'Agents' 'Status' $reset
+  printf '%s   %-3s %s%s\n' $dim '#' 'Agents' $reset
 
-  local pos i shortcut state
+  local pos i shortcut glyph glyph_color name_color pad
   for pos in {$first_visible..$last_visible}; do
     i=$view[pos]
 
@@ -212,15 +216,24 @@ draw() {
 
     shortcut=${agent_shortcuts[i]:-·}
     if [[ -n $agent_bins[i] ]]; then
-      state="${green}Installed${reset}"
+      glyph=●
+      glyph_color=$green
+      name_color=""
     else
-      state="${dim}Not installed${reset}"
+      glyph=○
+      glyph_color=$dim
+      name_color=$dim
     fi
 
     if (( i == selected )); then
-      printf ' %s %-3s %-14s %s %s\n' $invert $shortcut $agent_names[i] $reset $state
+      # Pad the bar to the terminal width, minus one cell so the line never wraps.
+      pad=$(( ${terminal_columns:-80} - 1 - 7 - ${#agent_names[i]} ))
+      (( pad < 0 )) && pad=0
+      printf '%s %s%s%s %-3s %s%*s%s\n' \
+        $selected_style $glyph_color $glyph $selected_text $shortcut $agent_names[i] $pad '' $reset
     else
-      printf '  %-3s %-14s  %s\n' $shortcut $agent_names[i] $state
+      printf ' %s%s%s %-3s %s%s%s\n' \
+        $glyph_color $glyph $reset $shortcut $name_color $agent_names[i] $reset
     fi
   done
 
