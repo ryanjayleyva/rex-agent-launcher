@@ -1,0 +1,208 @@
+#!/usr/bin/env zsh
+# Pick a terminal coding agent and launch it.
+#
+# Usage: agent-picker [AGENTS_FILE]
+#
+# AGENTS_FILE defaults to agents.conf in the repository root. Each line reads
+#   Display name|binary[,alt-binary]|install url
+# Blank lines and lines starting with # are ignored.
+#
+# Keys:
+#   j/k, down/up  move the selection
+#   enter         launch the agent, or open its install page if it is missing
+#   1-9           launch the Nth installed agent
+
+agents_file=${1:-${0:A:h:h}/agents.conf}
+
+issues_url=https://github.com/ryanjayleyva/rex-agent-launcher/issues
+
+# Lines used by the title, column header, and footer around the agent rows.
+reserved_lines=10
+
+bold=$'\033[1m'
+dim=$'\033[2m'
+invert=$'\033[7m'
+green=$'\033[32m'
+yellow=$'\033[33m'
+reset=$'\033[0m'
+
+# One entry per agent, in alphabetical order.
+agent_names=()
+agent_urls=()
+agent_bins=()       # binary found on PATH, empty when not installed
+agent_shortcuts=()  # 1-9 for the first nine installed agents, empty otherwise
+typeset -A agent_for_shortcut
+
+selected=1
+first_visible=1
+message=""
+
+# Load the agent definitions, skipping blank, comment, and malformed lines.
+load_agents() {
+  local line fields candidate binary
+  local lines=()
+  local shortcut=0 skipped=0
+
+  for line in "${(@f)$(<$agents_file)}"; do
+    [[ -z ${line//[[:space:]]/} || $line == \#* ]] && continue
+    lines+=("$line")
+  done
+
+  for line in "${(@oi)lines}"; do
+    fields=("${(@s:|:)line}")
+    if (( ${#fields} != 3 )) || [[ -z $fields[1] || -z $fields[2] || -z $fields[3] ]]; then
+      (( skipped++ ))
+      continue
+    fi
+
+    # Use the first binary that is on PATH.
+    binary=""
+    for candidate in ${(s:,:)fields[2]}; do
+      if (( $+commands[$candidate] )); then
+        binary=$candidate
+        break
+      fi
+    done
+
+    agent_names+=("$fields[1]")
+    agent_urls+=("$fields[3]")
+    agent_bins+=("$binary")
+
+    # Give the first nine installed agents a number key.
+    if [[ -n $binary ]] && (( shortcut < 9 )); then
+      (( shortcut++ ))
+      agent_shortcuts+=("$shortcut")
+      agent_for_shortcut[$shortcut]=${#agent_names}
+    else
+      agent_shortcuts+=("")
+    fi
+  done
+
+  (( skipped )) && message="Skipped $skipped malformed line(s) in $agents_file"
+}
+
+# Start on the first installed agent.
+select_first_installed() {
+  local i
+  for i in {1..$agent_count}; do
+    if [[ -n $agent_bins[i] ]]; then
+      selected=$i
+      return
+    fi
+  done
+}
+
+# Read one key into $key. Translate arrow keys to "up" and "down".
+read_key() {
+  local rest=""
+  read -rsk1 key || return 1
+  [[ $key == $'\e' ]] || return 0
+
+  # Arrow keys send two more characters right after the escape.
+  read -rsk2 -t 0.05 rest
+  case $rest in
+    '[A'|'OA') key=up ;;
+    '[B'|'OB') key=down ;;
+    *) key="" ;;
+  esac
+}
+
+# Redraw the whole screen.
+draw() {
+  # "stty size" prints "rows columns".
+  local terminal_size=$(stty size 2>/dev/null)
+  local terminal_rows=${terminal_size%% *}
+  local visible_rows=$(( ${terminal_rows:-24} - reserved_lines ))
+  (( visible_rows < 3 )) && visible_rows=3
+  (( visible_rows > agent_count )) && visible_rows=$agent_count
+
+  # Keep the selected row visible.
+  (( selected < first_visible )) && first_visible=$selected
+  (( selected >= first_visible + visible_rows )) && first_visible=$(( selected - visible_rows + 1 ))
+  local last_visible=$(( first_visible + visible_rows - 1 ))
+
+  printf '\033[2J\033[H\033[?25l'
+  print -r -- "${bold}Rex Agent Launcher${reset}"
+  print
+  printf '%s  %-3s %-14s  %s%s\n' $dim '#' 'Agents' 'Status' $reset
+
+  local i shortcut state
+  for i in {$first_visible..$last_visible}; do
+    shortcut=${agent_shortcuts[i]:-·}
+    if [[ -n $agent_bins[i] ]]; then
+      state="${green}Installed${reset}"
+    else
+      state="${dim}Not installed${reset}"
+    fi
+
+    if (( i == selected )); then
+      printf ' %s %-3s %-14s %s %s\n' $invert $shortcut $agent_names[i] $reset $state
+    else
+      printf '  %-3s %-14s  %s\n' $shortcut $agent_names[i] $state
+    fi
+  done
+
+  print
+  if [[ -n $agent_bins[selected] ]]; then
+    print -r -- "${dim}${selected}/${agent_count}${reset}"
+  else
+    print -r -- "${dim}${selected}/${agent_count}  Install: ${agent_urls[selected]}${reset}"
+  fi
+  print -r -- "${dim}j/k or arrows: move  enter: launch or open install page  1-9: launch installed  ctrl+a>x: close${reset}"
+  print -r -- "${dim}Found a bug? Submit an issue: ${issues_url}${reset}"
+  if [[ -n $message ]]; then
+    print
+    print -r -- "${yellow}${message}${reset}"
+  fi
+}
+
+# Launch the selected agent, or open its install page if it is missing.
+launch_selected() {
+  local name=$agent_names[$selected]
+  local bin=$agent_bins[$selected]
+  local url=$agent_urls[$selected]
+
+  if [[ -n $bin ]]; then
+    printf '\033[?25h\033[2J\033[H'
+    exec "$bin"
+  fi
+
+  if (( $+commands[open] )) && open "$url" >/dev/null 2>&1; then
+    message="$name is not installed. Opened $url in your browser."
+  else
+    message="$name is not installed. Install: $url"
+  fi
+}
+
+if [[ ! -r $agents_file ]]; then
+  print -u2 "agent-picker: cannot read agents file: $agents_file"
+  exit 1
+fi
+
+load_agents
+agent_count=${#agent_names}
+if (( agent_count == 0 )); then
+  print -u2 "agent-picker: no valid agents in $agents_file"
+  exit 1
+fi
+select_first_installed
+
+# Restore the cursor on exit, including when the terminal closes or Ctrl-C hits.
+trap 'printf "\033[?25h"' EXIT
+trap 'exit 1' HUP INT TERM
+
+while true; do
+  draw
+  read_key || exit 0
+  message=""
+
+  case $key in
+    j|down) (( selected < agent_count )) && (( selected++ )) ;;
+    k|up)   (( selected > 1 )) && (( selected-- )) ;;
+    [1-9])
+      index=${agent_for_shortcut[$key]}
+      [[ -n $index ]] && { selected=$index; launch_selected }
+      ;;
+    $'\n'|$'\r') launch_selected ;;
+  esac
+done
