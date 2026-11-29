@@ -29,6 +29,21 @@
 
 agents_file=${1:-${0:A:h:h}/agents.conf}
 
+# Linux popups often start with no UTF-8 locale (LANG unset, or C/POSIX), which
+# makes zsh count bytes instead of characters and drop non-ASCII input. Use
+# C.UTF-8 for the picker only, and restore the original values before launching
+# an agent so they don't leak into it.
+saved_lc_all=${LC_ALL-} saved_lc_ctype=${LC_CTYPE-}
+had_lc_all=${+LC_ALL} had_lc_ctype=${+LC_CTYPE}
+if [[ $OSTYPE != darwin* && ${LC_ALL:-${LC_CTYPE:-$LANG}} != *[Uu][Tt][Ff](-|)8* ]]; then
+  export LC_ALL=C.UTF-8
+fi
+
+restore_locale() {
+  if (( had_lc_all )); then export LC_ALL=$saved_lc_all; else unset LC_ALL; fi
+  if (( had_lc_ctype )); then export LC_CTYPE=$saved_lc_ctype; else unset LC_CTYPE; fi
+}
+
 # Lines used by the title, directory, filter, column header, and footer around
 # the agent rows.
 reserved_lines=11
@@ -413,6 +428,24 @@ draw() {
   fi
 }
 
+# Open a URL in the user's browser. Succeeds only when a browser was started.
+# macOS uses open. Elsewhere "open" is not a URL opener (Debian and Ubuntu ship
+# an unrelated one), so use xdg-open, and only with a graphical session: without
+# one it can start a text browser on the picker's terminal. WSL opens the page
+# in the Windows browser. The opener is detached so it cannot read the terminal.
+open_url() {
+  local url=$1
+  if [[ $OSTYPE == darwin* ]]; then
+    open "$url" </dev/null >/dev/null 2>&1
+  elif [[ -n $WSL_DISTRO_NAME ]] && (( $+commands[wslview] )); then
+    wslview "$url" </dev/null >/dev/null 2>&1 &!
+  elif [[ -n $DISPLAY || -n $WAYLAND_DISPLAY ]] && (( $+commands[xdg-open] )); then
+    xdg-open "$url" </dev/null >/dev/null 2>&1 &!
+  else
+    return 1
+  fi
+}
+
 # Launch the selected agent, or open its install page if it is missing.
 launch_selected() {
   # The filter can match no agent.
@@ -425,10 +458,11 @@ launch_selected() {
   if [[ -n $bin ]]; then
     remember_agent $name
     printf '\033[?25h\033[2J\033[H'
+    restore_locale
     exec "$bin"
   fi
 
-  if (( $+commands[open] )) && open "$url" >/dev/null 2>&1; then
+  if open_url "$url"; then
     message="$name is not installed. Opened $url in your browser."
   else
     message="$name is not installed. Install: $url"
