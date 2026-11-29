@@ -308,11 +308,15 @@ draw_agent_row() {
     # Pad the bar to the terminal width, minus one cell so the line never wraps.
     pad=$(( columns - 1 - row_prefix_width - ${#agent_names[agent]} - ${#tag} ))
     (( pad < 0 )) && pad=0
+    # Quote every argument: zsh drops an unquoted empty one, which shifts the
+    # rest and prints the padding as text.
     printf '%s %s%s%s %-3s %s%s%*s%s\n' \
-      $selected_style $glyph_color $glyph $selected_text $shortcut $agent_names[agent] $tag $pad '' $reset
+      "$selected_style" "$glyph_color" "$glyph" "$selected_text" "$shortcut" \
+      "$agent_names[agent]" "$tag" $pad '' "$reset"
   else
     printf ' %s%s%s %-3s %s%s%s%s%s%s\n' \
-      $glyph_color $glyph $reset $shortcut $name_color $agent_names[agent] $reset $dim $tag $reset
+      "$glyph_color" "$glyph" "$reset" "$shortcut" "$name_color" \
+      "$agent_names[agent]" "$reset" "$dim" "$tag" "$reset"
   fi
 }
 
