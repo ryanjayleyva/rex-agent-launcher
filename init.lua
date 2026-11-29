@@ -13,6 +13,19 @@
 
 local M = {}
 
+-- The picker is a zsh script. zsh ships with macOS but not with most Linux
+-- distributions, so say so in the popup instead of letting it close silently.
+local launcher = [[
+if ! command -v zsh >/dev/null 2>&1; then
+  printf 'rex-agent-launcher needs zsh.\n'
+  printf 'Install it (apt install zsh, dnf install zsh, pacman -S zsh), then try again.\n'
+  printf 'Press enter to close.\n'
+  read -r _
+  exit 1
+fi
+exec zsh -l "$@"
+]]
+
 local function root()
 	local source = debug.getinfo(1, "S").source:gsub("^@", "")
 	return source:match("^(.*)/init%.lua$") or "."
@@ -68,7 +81,7 @@ function M.setup(opts)
 				focus = true,
 				layout = rex.layout.block({
 					flavor = "com.superlogical.terminal.shell",
-					options = { cwd = cwd, command = { "zsh", "-l", picker, agents } },
+					options = { cwd = cwd, command = { "sh", "-c", launcher, "sh", picker, agents } },
 				}),
 			})
 		end,
