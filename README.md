@@ -1,6 +1,6 @@
 # rex-agent-launcher
 
-![Rex agent launcher preview](assets/rex-agent-launcher-preview.webp)
+![Rex agent launcher popup preview](assets/agent-launcher-popup-preview.gif)
 
 A picker for [Rex](https://www.superlogical.com/rex/docs) that lists terminal
 coding agents and launches the one you pick in the focused pane's directory.
@@ -87,6 +87,8 @@ rex.bind("ctrl+b>a", "launch_agent")
 ```
 
 ## Open in a pane on the right
+
+![Rex agent launcher pane preview](assets/agent-launcher-pane-preview.gif)
 
 `ctrl+a>shift+u` opens the same picker in a new pane to the right of the
 focused one instead of a popup, so you can keep your terminal in view while the
