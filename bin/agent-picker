@@ -16,7 +16,8 @@
 #                 a filter with that letter. Use / to filter by j, k, or i.
 #
 # The agent you launch is remembered and preselected next time. It is stored by
-# name in ${XDG_STATE_HOME:-~/.local/state}/rex-agent-launcher/last.
+# name in ${XDG_STATE_HOME:-~/.local/state}/rex-agent-launcher/last, and its row
+# is tagged "last used".
 #
 # While filtering:
 #   type          narrow the list to agents whose name contains the text
@@ -35,6 +36,7 @@ state_file=${XDG_STATE_HOME:-$HOME/.local/state}/rex-agent-launcher/last
 
 # Width of the " ● 1   " that comes before the name on every agent row.
 row_prefix_width=7
+last_used_tag="   last used"
 
 bold=$'\033[1m'
 dim=$'\033[2m'
@@ -54,6 +56,7 @@ agent_bins=()       # binary found on PATH, empty when not installed
 agent_shortcuts=()  # 1-9 for the first nine installed agents, empty otherwise
 typeset -A agent_for_shortcut
 
+last_used=0         # index of the agent launched last time, 0 when none
 selected=1          # index into the agent arrays above, 0 when nothing matches
 first_visible=1     # position in $view of the first drawn row
 show_missing=0      # 1 when the "Not installed" group is expanded
@@ -123,6 +126,7 @@ select_last_used() {
 
   for i in {1..$agent_count}; do
     if [[ $agent_names[i] == $last && -n $agent_bins[i] ]]; then
+      last_used=$i
       (( ${view[(Ie)$i]} )) && selected=$i
       return
     fi
@@ -286,7 +290,7 @@ read_key() {
 draw_agent_row() {
   local agent=$1 columns=$2
   local shortcut=${agent_shortcuts[agent]:-·}
-  local glyph glyph_color name_color pad
+  local glyph glyph_color name_color pad tag=""
 
   if [[ -n $agent_bins[agent] ]]; then
     glyph=●
@@ -298,15 +302,17 @@ draw_agent_row() {
     name_color=$dim
   fi
 
+  (( agent == last_used )) && tag=$last_used_tag
+
   if (( agent == selected )); then
     # Pad the bar to the terminal width, minus one cell so the line never wraps.
-    pad=$(( columns - 1 - row_prefix_width - ${#agent_names[agent]} ))
+    pad=$(( columns - 1 - row_prefix_width - ${#agent_names[agent]} - ${#tag} ))
     (( pad < 0 )) && pad=0
-    printf '%s %s%s%s %-3s %s%*s%s\n' \
-      $selected_style $glyph_color $glyph $selected_text $shortcut $agent_names[agent] $pad '' $reset
+    printf '%s %s%s%s %-3s %s%s%*s%s\n' \
+      $selected_style $glyph_color $glyph $selected_text $shortcut $agent_names[agent] $tag $pad '' $reset
   else
-    printf ' %s%s%s %-3s %s%s%s\n' \
-      $glyph_color $glyph $reset $shortcut $name_color $agent_names[agent] $reset
+    printf ' %s%s%s %-3s %s%s%s%s%s%s\n' \
+      $glyph_color $glyph $reset $shortcut $name_color $agent_names[agent] $reset $dim $tag $reset
   fi
 }
 
