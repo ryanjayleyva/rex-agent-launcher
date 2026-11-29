@@ -72,10 +72,10 @@ rex.bind("ctrl+b>a", "launch_agent")
 | `j` / `k`       | move down / up (arrow keys work too)           |
 | `enter`         | launch the agent, or open its install page     |
 | `1`-`9`         | launch the Nth installed agent                 |
-| `i` / `tab`     | show or hide the agents that are not installed |
+| `?` / `tab`     | show or hide the agents that are not installed |
 | `/` or a letter | filter the agents by name                      |
 
-Any letter except `j`, `k`, and `i` starts a filter and becomes its first
+Any letter except `j` and `k` starts a filter and becomes its first
 character. Press `/` first to filter by a name that starts with one of those.
 
 While you filter:
