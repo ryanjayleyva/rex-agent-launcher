@@ -4,7 +4,8 @@
 # Usage: agent-picker [AGENTS_FILE]
 #
 # AGENTS_FILE defaults to agents.conf in the repository root. Each line reads
-#   Display name|binary[,alt-binary]|install url
+#   Display name|binary[,alt-binary]|install url[|description]
+# The description is optional and is shown under the list for the selected row.
 # Blank lines and lines starting with # are ignored.
 #
 # Keys:
@@ -30,7 +31,7 @@ agents_file=${1:-${0:A:h:h}/agents.conf}
 
 # Lines used by the title, directory, filter, column header, and footer around
 # the agent rows.
-reserved_lines=10
+reserved_lines=11
 launch_label="Launch in "
 state_file=${XDG_STATE_HOME:-$HOME/.local/state}/rex-agent-launcher/last
 
@@ -52,6 +53,7 @@ reset=$'\033[0m'
 # One entry per agent, in alphabetical order.
 agent_names=()
 agent_urls=()
+agent_descriptions=()  # optional, empty when the line has no fourth column
 agent_bins=()       # binary found on PATH, empty when not installed
 agent_shortcuts=()  # 1-9 for the first nine installed agents, empty otherwise
 typeset -A agent_for_shortcut
@@ -85,7 +87,7 @@ load_agents() {
 
   for line in "${(@oi)lines}"; do
     fields=("${(@s:|:)line}")
-    if (( ${#fields} != 3 )) || [[ -z $fields[1] || -z $fields[2] || -z $fields[3] ]]; then
+    if (( ${#fields} < 3 || ${#fields} > 4 )) || [[ -z $fields[1] || -z $fields[2] || -z $fields[3] ]]; then
       (( skipped++ ))
       continue
     fi
@@ -101,6 +103,7 @@ load_agents() {
 
     agent_names+=("$fields[1]")
     agent_urls+=("$fields[3]")
+    agent_descriptions+=("${fields[4]}")
     agent_bins+=("$binary")
 
     # Give the first nine installed agents a number key.
@@ -387,6 +390,13 @@ draw() {
   (( ${#view} == 0 )) && print -r -- "${dim}No agents match \"${filter_query}\"${reset}"
 
   print
+  # Detail lines for the selected row: its description, then where to install it.
+  local description=""
+  (( selected > 0 )) && description=$agent_descriptions[selected]
+  if (( ${#description} > ${terminal_columns:-80} - 1 )); then
+    description="${description[1,$(( ${terminal_columns:-80} - 2 ))]}…"
+  fi
+  print -r -- "$description"
   if (( selected > 0 )) && [[ -z $agent_bins[selected] ]]; then
     print -r -- "${dim}Install: ${agent_urls[selected]}${reset}"
   else
