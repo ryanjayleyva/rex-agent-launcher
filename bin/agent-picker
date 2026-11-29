@@ -17,7 +17,7 @@
 #
 # The agent you launch is remembered and preselected next time. It is stored by
 # name in ${XDG_STATE_HOME:-~/.local/state}/rex-agent-launcher/last, and its row
-# is tagged "last used".
+# is tagged "(Last used)".
 #
 # While filtering:
 #   type          narrow the list to agents with a word that starts with the text
@@ -36,7 +36,7 @@ state_file=${XDG_STATE_HOME:-$HOME/.local/state}/rex-agent-launcher/last
 
 # Width of the " ● 1   " that comes before the name on every agent row.
 row_prefix_width=7
-last_used_tag="   last used"
+last_used_tag="   (Last used)"
 
 bold=$'\033[1m'
 dim=$'\033[2m'
@@ -376,9 +376,9 @@ draw() {
       if [[ -n $filter_query ]]; then
         print -r -- "${bold}Not installed (${missing_match_count})${reset}"
       elif (( show_missing )); then
-        print -r -- "${bold}Not installed (${missing_match_count})${reset}${dim}  ?: hide${reset}"
+        print -r -- "${bold}Not installed (${missing_match_count})${reset}${dim}  ?: Hide${reset}"
       else
-        print -r -- "${bold}Not installed (${missing_match_count})${reset}${dim}  ?: show${reset}"
+        print -r -- "${bold}Not installed (${missing_match_count})${reset}${dim}  ?: Show${reset}"
       fi
     else
       draw_agent_row $entry ${terminal_columns:-80}
