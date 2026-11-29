@@ -6,8 +6,19 @@ A popup for [Rex](https://www.superlogical.com/rex/docs) that lists terminal
 coding agents and launches the one you pick in the focused pane's directory.
 Agents that aren't installed link to their install page.
 
-Requires `zsh` and macOS. Linux is untested: the picker should run, but it can
-only print install URLs, not open them.
+Runs on macOS and Linux. Requires `zsh` (`apt install zsh`, `dnf install zsh`,
+or `pacman -S zsh` on Linux).
+
+The Linux support is untested on real machines. Please
+[open an issue][issues] if something is off.
+
+- Install pages open with `open` on macOS, and with `xdg-open` (or `wslview` on
+  WSL) on Linux when a graphical session is available. Otherwise the picker
+  prints the URL.
+- The picker starts as `zsh -l`, which reads `~/.zshenv` and `~/.zprofile` but
+  not `~/.zshrc`. Set `PATH` there (for example
+  `export PATH="$HOME/.local/bin:$PATH"`) or installed agents show as not
+  installed.
 
 ## Features
 
