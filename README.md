@@ -126,19 +126,19 @@ agents don't share one flag, and Trae Agent can't resume at all. Run
 
 | Agent        | Continue the last session   | Pick a session                   | Other examples              |
 | ------------ | --------------------------- | -------------------------------- | --------------------------- |
-| Aider        | `--restore-chat-history`[^1] | none                            | `--model <model>`           |
-| Amp          | none[^2]                    | `threads continue <thread-id>`   | `--model <provider/name>`   |
+| Aider        | `--restore-chat-history` | none                            | `--model <model>`           |
+| Amp          | none                    | `threads continue <thread-id>`   | `--model <provider/name>`   |
 | Auggie       | `--continue`                | `--resume`                       | `--model <name>`            |
 | Claude Code  | `--continue`                | `--resume`                       | `--model <alias>`           |
-| Cline        | none[^3]                    | `--id <session-id>`              | `-m <model-id>`             |
+| Cline        | none                    | `--id <session-id>`              | `-m <model-id>`             |
 | CodeBuddy    | `--continue`                | `--resume`                       | `--model <model>`           |
-| Codex        | `resume --last`[^4]         | `resume`                         | `--model <name>`            |
+| Codex        | `resume --last`         | `resume`                         | `--model <name>`            |
 | Copilot CLI  | `--continue`                | `--resume`                       | `--model=<model>`           |
 | Crush        | `--continue`                | `--session <id>`                 | `--cwd <dir>`               |
 | Cursor CLI   | `--continue`                | `--resume <chatId>`              | `--model <model>`           |
 | Droid        | `--resume`                  | `--resume <sessionId>`           | `-m <id>`                   |
 | Gemini CLI   | `--resume`                  | `--resume <index or uuid>`       | `-m <model>`                |
-| Goose        | `session --resume`[^5]      | `session --resume --session-id <id>` | `session -n <name>`     |
+| Goose        | `session --resume`      | `session --resume --session-id <id>` | `session -n <name>`     |
 | Kimi Code    | `--continue`                | `--session` or `--session <id>`  | `--model <model>`           |
 | Kiro CLI     | `--resume`                  | `--resume-picker`                | `--model <model>`           |
 | Mistral Vibe | `--continue`                | `--resume` or `--resume <id>`    | `--agent <name>`            |
@@ -148,14 +148,16 @@ agents don't share one flag, and Trae Agent can't resume at all. Run
 | Qwen Code    | `--continue`                | `--resume <id>`                  | `-m <model>`                |
 | Trae Agent   | none                        | none                             | `--provider <name>`         |
 
-[^1]: Aider replays the chat history file in the project. It isn't a session
-    resume, and you can't choose a session.
-[^2]: Amp's docs only show `threads continue` with a thread ID.
-[^3]: Cline has no continue-last flag. Run `cline history` to list sessions.
-[^4]: `resume` is a subcommand. On its own it opens a picker. Codex limits
-    `--last` to the current directory unless you add `--all`.
-[^5]: Goose starts sessions with the `session` subcommand, so the arguments
-    include it.
+Notes:
+
+- Aider replays the chat history file in the project. It isn't a session
+  resume, and you can't choose a session.
+- Amp's docs only show `threads continue` with a thread ID.
+- Cline has no continue-last flag. Run `cline history` to list sessions.
+- Codex's `resume` is a subcommand. On its own it opens a picker. Codex limits
+  `--last` to the current directory unless you add `--all`.
+- Goose starts sessions with the `session` subcommand, so the arguments include
+  it.
 
 This table comes from each agent's official docs and can change between
 versions. The Claude Code flags were also checked against `claude --help`.
