@@ -16,6 +16,7 @@ only print install URLs, not open them.
 - Type to filter the list by name.
 - The agent you launched last is preselected and tagged `(Last used)`.
 - The directory the agent will start in is shown under the title.
+- The selected agent's short description shows under the list.
 - Add your own agents in [`agents.conf`](agents.conf), one line each.
 
 ## Get started
