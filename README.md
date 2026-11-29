@@ -2,9 +2,12 @@
 
 ![Rex agent launcher popup preview](assets/agent-launcher-popup-preview.gif)
 
-A picker for [Rex](https://www.superlogical.com/rex/docs) that lists terminal
-coding agents and launches the one you pick in the focused pane's directory.
-Agents that aren't installed link to their install page.
+A launcher for [Rex](https://www.superlogical.com/rex/docs) that puts 21
+terminal coding agents behind one keypress. Open it as a popup or as a pane
+beside your work, filter by name, and start the agent in the focused pane's
+directory. It remembers your last pick, can pass extra arguments such as
+`--resume`, and links to the install page for agents you don't have yet. Add
+your own agents with one line in `agents.conf`.
 
 Open the picker in one of two views:
 
