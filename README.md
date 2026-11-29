@@ -14,7 +14,7 @@ only print install URLs, not open them.
 - Installed agents are listed first. The rest sit in a collapsed "Not installed"
   group.
 - Type to filter the list by name.
-- The agent you launched last is preselected and tagged `last used`.
+- The agent you launched last is preselected and tagged `(Last used)`.
 - The directory the agent will start in is shown under the title.
 - Add your own agents in [`agents.conf`](agents.conf), one line each.
 
