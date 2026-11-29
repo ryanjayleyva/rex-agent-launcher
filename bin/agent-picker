@@ -4,14 +4,17 @@
 # Usage: agent-picker [AGENTS_FILE]
 #
 # AGENTS_FILE defaults to agents.conf in the repository root. Each line reads
-#   Display name|binary[,alt-binary]|install url[|description]
+#   Display name|binary[,alt-binary]|install url[|description[|args hint]]
 # The description is optional and is shown under the list for the selected row.
+# The args hint is optional and is shown when ctrl+e asks for arguments.
 # Blank lines and lines starting with # are ignored.
 #
 # Keys:
 #   j/k, down/up  move the selection
 #   enter         launch the agent, or open its install page if it is missing
 #   1-9           launch the Nth installed agent
+#   ctrl+e        launch the agent with extra arguments, such as --resume. This
+#                 is not a letter because letters start a filter.
 #   ?, tab        show or hide the agents that are not installed
 #   /, a letter   start filtering by name. Any letter except j and k starts a
 #                 filter with that letter. Use / to filter by j or k.
@@ -24,6 +27,7 @@
 #   type          narrow the list to agents with a word that starts with the text
 #   up/down       move the selection (ctrl+p and ctrl+n work too)
 #   enter         launch the selected agent
+#   ctrl+e        launch the selected agent with extra arguments
 #   backspace     delete a character, or stop filtering when the text is empty
 #   esc           clear the filter and show the full list
 
@@ -69,6 +73,7 @@ reset=$'\033[0m'
 agent_names=()
 agent_urls=()
 agent_descriptions=()  # optional, empty when the line has no fourth column
+agent_hints=()         # optional, empty when the line has no fifth column
 agent_bins=()       # binary found on PATH, empty when not installed
 agent_shortcuts=()  # 1-9 for the first nine installed agents, empty otherwise
 typeset -A agent_for_shortcut
@@ -102,7 +107,7 @@ load_agents() {
 
   for line in "${(@oi)lines}"; do
     fields=("${(@s:|:)line}")
-    if (( ${#fields} < 3 || ${#fields} > 4 )) || [[ -z $fields[1] || -z $fields[2] || -z $fields[3] ]]; then
+    if (( ${#fields} < 3 || ${#fields} > 5 )) || [[ -z $fields[1] || -z $fields[2] || -z $fields[3] ]]; then
       (( skipped++ ))
       continue
     fi
@@ -119,6 +124,7 @@ load_agents() {
     agent_names+=("$fields[1]")
     agent_urls+=("$fields[3]")
     agent_descriptions+=("${fields[4]}")
+    agent_hints+=("${fields[5]}")
     agent_bins+=("$binary")
 
     # Give the first nine installed agents a number key.
@@ -418,9 +424,9 @@ draw() {
     print
   fi
   if (( filtering )); then
-    print -r -- "${dim}type to filter  up/down move  enter launch  esc clear${reset}"
+    print -r -- "${dim}type to filter  up/down move  enter launch  ctrl+e args  esc clear${reset}"
   else
-    print -r -- "${dim}j/k move  enter launch or install  1-9 launch  / filter${reset}"
+    print -r -- "${dim}j/k move  enter launch or install  1-9 launch  ctrl+e args  / filter${reset}"
   fi
   if [[ -n $message ]]; then
     print
@@ -446,7 +452,8 @@ open_url() {
   fi
 }
 
-# Launch the selected agent, or open its install page if it is missing.
+# Launch the selected agent, or open its install page if it is missing. Any
+# arguments are passed on to the agent.
 launch_selected() {
   # The filter can match no agent.
   (( selected == 0 )) && return
@@ -459,7 +466,7 @@ launch_selected() {
     remember_agent $name
     printf '\033[?25h\033[2J\033[H'
     restore_locale
-    exec "$bin"
+    exec "$bin" "$@"
   fi
 
   if open_url "$url"; then
@@ -467,6 +474,27 @@ launch_selected() {
   else
     message="$name is not installed. Install: $url"
   fi
+}
+
+# Ask for extra arguments, then launch the selected agent with them. A missing
+# agent has nothing to launch, so it behaves like enter. An empty line or ctrl+d
+# cancels and goes back to the list, so the prompt is never a dead end.
+launch_with_arguments() {
+  (( selected == 0 )) && return
+  if [[ -z $agent_bins[selected] ]]; then
+    launch_selected
+    return
+  fi
+
+  local extra words
+  printf '\033[?25h\n'
+  print -r -- "${dim}Hint: ${agent_hints[selected]:-run $agent_bins[selected] --help to see the options}${reset}"
+  print -rn -- "Arguments for $agent_names[selected] (empty to cancel): "
+  read -r extra || return
+  [[ -z ${extra//[[:space:]]/} ]] && return
+  # Split like a shell would, so quoted arguments stay together.
+  words=(${(z)extra})
+  launch_selected "${(@Q)words[@]}"
 }
 
 # Act on $key while browsing the list.
@@ -482,6 +510,7 @@ handle_browse_key() {
       [[ -n $index ]] && { selected=$index; launch_selected }
       ;;
     $'\n'|$'\r') launch_selected ;;
+    $'\005') launch_with_arguments ;;  # ctrl+e
     /) filtering=1 ;;
     [[:alpha:]]) filtering=1; append_to_filter "$key" ;;
   esac
@@ -494,6 +523,7 @@ handle_filter_key() {
     down|$'\016') move_selection 1 ;;   # ctrl+n
     escape)       stop_filter ;;
     $'\n'|$'\r')  launch_selected ;;
+    $'\005')       launch_with_arguments ;;  # ctrl+e
     $'\177'|$'\b') delete_filter_character ;;
     *) [[ $key == [[:print:]] ]] && append_to_filter "$key" ;;
   esac
