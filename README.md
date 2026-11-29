@@ -2,9 +2,16 @@
 
 ![Rex agent launcher preview](assets/rex-agent-launcher-preview.webp)
 
-A popup for [Rex](https://www.superlogical.com/rex/docs) that lists terminal
+A picker for [Rex](https://www.superlogical.com/rex/docs) that lists terminal
 coding agents and launches the one you pick in the focused pane's directory.
 Agents that aren't installed link to their install page.
+
+Open the picker in one of two views:
+
+| View           | Key              | What it does                                      |
+| -------------- | ---------------- | ------------------------------------------------- |
+| Popup          | `ctrl+a>shift+y` | floats over your work                             |
+| Pane on right  | `ctrl+a>shift+u` | splits the focused pane, so you keep it in view   |
 
 Runs on macOS and Linux. Requires `zsh` (`apt install zsh`, `dnf install zsh`,
 or `pacman -S zsh` on Linux).
@@ -22,6 +29,8 @@ The Linux support is untested on real machines. Please
 
 ## Features
 
+- Open the picker as a popup or as a pane on the right, so you can run several
+  agent sessions side by side.
 - Installed agents are listed first. The rest sit in a collapsed "Not installed"
   group.
 - Type to filter the list by name.
@@ -52,19 +61,19 @@ The Linux support is untested on real machines. Please
    rex config reload
    ```
 
-4. Press `ctrl+a>shift+y` to open the picker, select an agent, and press
-   `enter`.
+4. Press `ctrl+a>shift+y` to open the picker in a popup, or `ctrl+a>shift+u`
+   to open it in a pane on the right. Select an agent and press `enter`.
 
 The picker doesn't bind a close key. Bind `pane.close` so you can always leave
-the popup:
+the popup or pane:
 
 ```lua
 rex.bind("ctrl+a>x", "pane.close")
 ```
 
-## Change the key
+## Change the keys
 
-The default key is `ctrl+a>shift+y`. Change it with `key`:
+The default popup key is `ctrl+a>shift+y`. Change it with `key`:
 
 ```lua
 require("rex-agent-launcher").setup({ key = "ctrl+space>a" })
@@ -76,6 +85,21 @@ To bind it yourself, pass `key = false` and bind the `launch_agent` action:
 require("rex-agent-launcher").setup({ key = false })
 rex.bind("ctrl+b>a", "launch_agent")
 ```
+
+## Open in a pane on the right
+
+`ctrl+a>shift+u` opens the same picker in a new pane to the right of the
+focused one instead of a popup, so you can keep your terminal in view while the
+agent runs. The `launch_agent_pane` action does this. Change the key with
+`pane_key`, or the share of the width the existing pane keeps with `ratio`
+(0 to 1, default `0.65`, so the picker takes the right 35%):
+
+```lua
+require("rex-agent-launcher").setup({ pane_key = "ctrl+b>u", ratio = 0.4 })
+```
+
+Pass `pane_key = false` to skip the binding and bind `launch_agent_pane`
+yourself, as with `key` above. See [Change the keys](#change-the-keys).
 
 ## Picker keys
 
