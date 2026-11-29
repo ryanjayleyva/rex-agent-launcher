@@ -20,7 +20,7 @@
 # is tagged "last used".
 #
 # While filtering:
-#   type          narrow the list to agents whose name contains the text
+#   type          narrow the list to agents with a word that starts with the text
 #   up/down       move the selection (ctrl+p and ctrl+n work too)
 #   enter         launch the selected agent
 #   backspace     delete a character, or stop filtering when the text is empty
@@ -153,10 +153,12 @@ count_groups() {
   (( installed_count == 0 )) && show_missing=1
 }
 
-# Succeed when the agent's name contains the filter text, ignoring case.
+# Succeed when a word in the agent's name starts with the filter text, ignoring
+# case. "pi" finds Pi but not Copilot CLI, and "cli" finds every agent with CLI
+# in its name. The leading space lets the first word match like any other.
 agent_matches_filter() {
   local agent=$1
-  [[ ${(L)agent_names[agent]} == *"${(L)filter_query}"* ]]
+  [[ " ${(L)agent_names[agent]}" == *[\ -]"${(L)filter_query}"* ]]
 }
 
 # Select the first agent in the view, or nothing (0) when the filter matches
