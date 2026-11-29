@@ -11,9 +11,9 @@
 #   j/k, down/up  move the selection
 #   enter         launch the agent, or open its install page if it is missing
 #   1-9           launch the Nth installed agent
-#   i, tab        show or hide the agents that are not installed
-#   /, a letter   start filtering by name. Any letter except j, k, and i starts
-#                 a filter with that letter. Use / to filter by j, k, or i.
+#   ?, tab        show or hide the agents that are not installed
+#   /, a letter   start filtering by name. Any letter except j and k starts a
+#                 filter with that letter. Use / to filter by j or k.
 #
 # The agent you launch is remembered and preselected next time. It is stored by
 # name in ${XDG_STATE_HOME:-~/.local/state}/rex-agent-launcher/last, and its row
@@ -376,9 +376,9 @@ draw() {
       if [[ -n $filter_query ]]; then
         print -r -- "${bold}Not installed (${missing_match_count})${reset}"
       elif (( show_missing )); then
-        print -r -- "${bold}Not installed (${missing_match_count})${reset}${dim}  i: hide${reset}"
+        print -r -- "${bold}Not installed (${missing_match_count})${reset}${dim}  ?: hide${reset}"
       else
-        print -r -- "${bold}Not installed (${missing_match_count})${reset}${dim}  i: show${reset}"
+        print -r -- "${bold}Not installed (${missing_match_count})${reset}${dim}  ?: show${reset}"
       fi
     else
       draw_agent_row $entry ${terminal_columns:-80}
@@ -432,7 +432,7 @@ handle_browse_key() {
   case $key in
     j|down) move_selection 1 ;;
     k|up)   move_selection -1 ;;
-    i|$'\t') toggle_missing ;;
+    '?'|$'\t') toggle_missing ;;
     [1-9])
       index=${agent_for_shortcut[$key]}
       [[ -n $index ]] && { selected=$index; launch_selected }
