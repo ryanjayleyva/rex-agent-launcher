@@ -84,6 +84,7 @@ rex.bind("ctrl+b>a", "launch_agent")
 | `j` / `k`       | move down / up (arrow keys work too)           |
 | `enter`         | launch the agent, or open its install page     |
 | `1`-`9`         | launch the Nth installed agent                 |
+| `ctrl+e`        | launch with extra arguments, such as `--resume` |
 | `?` / `tab`     | show or hide the agents that are not installed |
 | `/` or a letter | filter the agents by name                      |
 
@@ -97,8 +98,67 @@ While you filter:
 | any character | add to the filter (digits too)                 |
 | `up` / `down` | move (`ctrl+p` / `ctrl+n` work too)            |
 | `enter`       | launch the selected agent                      |
+| `ctrl+e`      | launch it with extra arguments                 |
 | `backspace`   | delete a character, or stop filtering if empty |
 | `esc`         | clear the filter and show the full list        |
+
+## Launch with arguments
+
+Press `ctrl+e` on an agent to type extra arguments before it starts, for
+example to resume a session. The text is split like a shell would, so quoted
+values stay together. A hint line above the prompt lists the arguments that
+agent accepts. Press `enter` on an empty line (or `ctrl+d`) to cancel and go
+back to the list.
+
+> [!NOTE]
+> The picker starts the agent in the focused pane's directory, and a resume
+> only works for sessions from that project (or other worktrees of the same
+> repo). In Claude Code you can press `ctrl+a` in the `--resume` list to see
+> sessions from every project, but selecting one from a different project
+> doesn't resume it. Claude Code copies a `cd <dir> && claude --resume <id>`
+> command to your clipboard instead, and may exit. To resume it, open the
+> picker in that project's directory, or run `claude --resume <session-id>`
+> with the ID. Other agents may behave differently.
+
+Arguments go straight to the agent, so what works depends on the agent. The
+agents don't share one flag, and Trae Agent can't resume at all. Run
+`<agent> --help` to see what yours accepts.
+
+| Agent        | Continue the last session   | Pick a session                   | Other examples              |
+| ------------ | --------------------------- | -------------------------------- | --------------------------- |
+| Aider        | `--restore-chat-history`[^1] | none                            | `--model <model>`           |
+| Amp          | none[^2]                    | `threads continue <thread-id>`   | `--model <provider/name>`   |
+| Auggie       | `--continue`                | `--resume`                       | `--model <name>`            |
+| Claude Code  | `--continue`                | `--resume`                       | `--model <alias>`           |
+| Cline        | none[^3]                    | `--id <session-id>`              | `-m <model-id>`             |
+| CodeBuddy    | `--continue`                | `--resume`                       | `--model <model>`           |
+| Codex        | `resume --last`[^4]         | `resume`                         | `--model <name>`            |
+| Copilot CLI  | `--continue`                | `--resume`                       | `--model=<model>`           |
+| Crush        | `--continue`                | `--session <id>`                 | `--cwd <dir>`               |
+| Cursor CLI   | `--continue`                | `--resume <chatId>`              | `--model <model>`           |
+| Droid        | `--resume`                  | `--resume <sessionId>`           | `-m <id>`                   |
+| Gemini CLI   | `--resume`                  | `--resume <index or uuid>`       | `-m <model>`                |
+| Goose        | `session --resume`[^5]      | `session --resume --session-id <id>` | `session -n <name>`     |
+| Kimi Code    | `--continue`                | `--session` or `--session <id>`  | `--model <model>`           |
+| Kiro CLI     | `--resume`                  | `--resume-picker`                | `--model <model>`           |
+| Mistral Vibe | `--continue`                | `--resume` or `--resume <id>`    | `--agent <name>`            |
+| OpenCode     | `--continue`                | `--session <id>`                 | `--model <provider/model>`  |
+| Pi           | `--continue`                | `--resume`                       | `--model <pattern>`         |
+| Qoder CLI    | `--continue`                | `--resume [id]`                  | `-m <model>`                |
+| Qwen Code    | `--continue`                | `--resume <id>`                  | `-m <model>`                |
+| Trae Agent   | none                        | none                             | `--provider <name>`         |
+
+[^1]: Aider replays the chat history file in the project. It isn't a session
+    resume, and you can't choose a session.
+[^2]: Amp's docs only show `threads continue` with a thread ID.
+[^3]: Cline has no continue-last flag. Run `cline history` to list sessions.
+[^4]: `resume` is a subcommand. On its own it opens a picker. Codex limits
+    `--last` to the current directory unless you add `--all`.
+[^5]: Goose starts sessions with the `session` subcommand, so the arguments
+    include it.
+
+This table comes from each agent's official docs and can change between
+versions. The Claude Code flags were also checked against `claude --help`.
 
 ## Uninstall
 
