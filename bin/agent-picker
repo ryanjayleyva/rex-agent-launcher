@@ -15,6 +15,9 @@
 #   /, a letter   start filtering by name. Any letter except j, k, and i starts
 #                 a filter with that letter. Use / to filter by j, k, or i.
 #
+# The agent you launch is remembered and preselected next time. It is stored by
+# name in ${XDG_STATE_HOME:-~/.local/state}/rex-agent-launcher/last.
+#
 # While filtering:
 #   type          narrow the list to agents whose name contains the text
 #   up/down       move the selection (ctrl+p and ctrl+n work too)
@@ -28,6 +31,7 @@ agents_file=${1:-${0:A:h:h}/agents.conf}
 # the agent rows.
 reserved_lines=10
 launch_label="Launch in "
+state_file=${XDG_STATE_HOME:-$HOME/.local/state}/rex-agent-launcher/last
 
 # Width of the " ● 1   " that comes before the name on every agent row.
 row_prefix_width=7
@@ -107,6 +111,28 @@ load_agents() {
   done
 
   (( skipped )) && message="Skipped $skipped malformed line(s) in $agents_file"
+}
+
+# Preselect the agent launched last time. Does nothing when there is no record,
+# or when that agent was removed, uninstalled, or hidden in the collapsed group.
+select_last_used() {
+  local last i
+  [[ -r $state_file ]] || return
+  last=$(<$state_file)
+  [[ -n $last ]] || return
+
+  for i in {1..$agent_count}; do
+    if [[ $agent_names[i] == $last && -n $agent_bins[i] ]]; then
+      (( ${view[(Ie)$i]} )) && selected=$i
+      return
+    fi
+  done
+}
+
+# Record the agent being launched. A failed write is not worth interrupting for.
+remember_agent() {
+  mkdir -p ${state_file:h} 2>/dev/null && print -r -- $1 >| $state_file 2>/dev/null
+  return 0
 }
 
 # Count the groups and expand the missing one when nothing is installed,
@@ -375,6 +401,7 @@ launch_selected() {
   local url=$agent_urls[$selected]
 
   if [[ -n $bin ]]; then
+    remember_agent $name
     printf '\033[?25h\033[2J\033[H'
     exec "$bin"
   fi
@@ -430,6 +457,7 @@ fi
 count_groups
 build_view
 select_first_listed
+select_last_used
 
 # Restore the cursor on exit, including when the terminal closes or Ctrl-C hits.
 trap 'printf "\033[?25h"' EXIT
