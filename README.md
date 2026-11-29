@@ -9,12 +9,22 @@ Agents that aren't installed link to their install page.
 Requires `zsh` and macOS. Linux is untested: the picker should run, but it can
 only print install URLs, not open them.
 
-## Install
+## Features
+
+- Installed agents are listed first. The rest sit in a collapsed "Not installed"
+  group.
+- Type to filter the list by name.
+- The agent you launched last is preselected and tagged `last used`.
+- The directory the agent will start in is shown under the title.
+- Add your own agents in [`agents.conf`](agents.conf), one line each.
+
+## Get started
 
 1. Clone the repo into your Rex config directory:
 
    ```bash
-   git clone https://github.com/ryanjayleyva/rex-agent-launcher ~/.config/rex/rex-agent-launcher
+   git clone https://github.com/ryanjayleyva/rex-agent-launcher \
+     ~/.config/rex/rex-agent-launcher
    ```
 
 2. Add this to `~/.config/rex/init.lua`:
@@ -30,26 +40,8 @@ only print install URLs, not open them.
    rex config reload
    ```
 
-4. Press `ctrl+a>shift+y` to open the picker.
-
-To uninstall, remove the `require` line and reload.
-
-## Keybinding
-
-`setup()` binds `ctrl+a>shift+y` to the `launch_agent` action. Change the chord
-with `key`:
-
-```lua
-require("rex-agent-launcher").setup({ key = "ctrl+space>a" })
-```
-
-If you already bind a chord to `launch_agent`, or want to bind it yourself, pass
-`key = false`:
-
-```lua
-require("rex-agent-launcher").setup({ key = false })
-rex.bind("ctrl+b>a", "launch_agent")
-```
+4. Press `ctrl+a>shift+y` to open the picker, select an agent, and press
+   `enter`.
 
 The picker doesn't bind a close key. Bind `pane.close` so you can always leave
 the popup:
@@ -58,36 +50,55 @@ the popup:
 rex.bind("ctrl+a>x", "pane.close")
 ```
 
-## Picker keys
+## Change the key
 
-| Key       | Action                                     |
-| --------- | ------------------------------------------ |
-| `j` / `k` | move down / up (arrow keys work too)       |
-| `enter`   | launch the agent, or open its install page |
-| `1`-`9`   | launch the Nth installed agent             |
-| `i` / `tab` | show or hide the agents that are not installed |
-
-## Options
+The default key is `ctrl+a>shift+y`. Change it with `key`:
 
 ```lua
-require("rex-agent-launcher").setup({
-  key = "ctrl+a>shift+y",          -- chord that opens the picker, or false
-  agents = "/path/to/agents.conf", -- your own agent list
-  bounds = { 0.1, 0.1, 0.8, 0.8 }, -- popup { x, y, width, height }
-})
+require("rex-agent-launcher").setup({ key = "ctrl+space>a" })
 ```
 
-## Add an agent
+To bind it yourself, pass `key = false` and bind the `launch_agent` action:
 
-Edit [`agents.conf`](agents.conf), or copy it and point `agents` at the copy.
-One agent per line:
-
-```
-Display name|binary[,alt-binary]|install url
+```lua
+require("rex-agent-launcher").setup({ key = false })
+rex.bind("ctrl+b>a", "launch_agent")
 ```
 
-The first binary found on your login shell's `PATH` counts as installed. Blank
-lines and lines starting with `#` are ignored.
+## Picker keys
+
+| Key             | Action                                         |
+| --------------- | ---------------------------------------------- |
+| `j` / `k`       | move down / up (arrow keys work too)           |
+| `enter`         | launch the agent, or open its install page     |
+| `1`-`9`         | launch the Nth installed agent                 |
+| `i` / `tab`     | show or hide the agents that are not installed |
+| `/` or a letter | filter the agents by name                      |
+
+Any letter except `j`, `k`, and `i` starts a filter and becomes its first
+character. Press `/` first to filter by a name that starts with one of those.
+
+While you filter:
+
+| Key           | Action                                         |
+| ------------- | ---------------------------------------------- |
+| any character | add to the filter (digits too)                 |
+| `up` / `down` | move (`ctrl+p` / `ctrl+n` work too)            |
+| `enter`       | launch the selected agent                      |
+| `backspace`   | delete a character, or stop filtering if empty |
+| `esc`         | clear the filter and show the full list        |
+
+## Uninstall
+
+Remove the `require` line from `~/.config/rex/init.lua` and reload.
+
+## Feedback
+
+Found a bug or have an idea? [Open an issue][issues] or
+[send a pull request][pulls].
+
+[issues]: https://github.com/ryanjayleyva/rex-agent-launcher/issues
+[pulls]: https://github.com/ryanjayleyva/rex-agent-launcher/pulls
 
 ## License
 
