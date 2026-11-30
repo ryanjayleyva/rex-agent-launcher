@@ -48,11 +48,24 @@ restore_locale() {
   if (( had_lc_ctype )); then export LC_CTYPE=$saved_lc_ctype; else unset LC_CTYPE; fi
 }
 
-# Lines used by the title, directory, filter, column header, and footer around
-# the agent rows.
-reserved_lines=11
+# Lines used around the agent rows, besides the header: the launch directory,
+# filter, list borders, detail lines, footer, and a message. The header adds its
+# own rows (see header_rows in draw).
+reserved_lines=10
 launch_label="Launch in "
 state_file=${XDG_STATE_HOME:-$HOME/.local/state}/rex-agent-launcher/last
+
+# The banner comes in three sizes, picked from the terminal size so it adapts to
+# a narrow pane as well as a popup:
+#   full   31 columns, 5 rows, with an "Agent Launcher" subtitle when it fits
+#   small  16 columns, 3 rows, the same logo with two rows packed into one
+#   title  a single line, when there is no room for either
+banner_full_rows=22
+banner_full_columns=32
+banner_small_rows=18
+banner_small_columns=17
+subtitle_min_columns=52
+banner_height=5
 
 # Width of the " ● 1   " that comes before the name on every agent row.
 row_prefix_width=7
@@ -62,12 +75,86 @@ bold=$'\033[1m'
 dim=$'\033[2m'
 normal=$'\033[22m'
 invert=$'\033[7m'
-# The selected row sets both colors so it reads on light and dark themes.
-selected_style=$'\033[48;5;238m\033[38;5;255m'
-selected_text=$'\033[22m\033[38;5;255m'
-green=$'\033[32m'
-yellow=$'\033[33m'
 reset=$'\033[0m'
+
+# Colors come from the terminal's 16-color palette, never from fixed RGB values,
+# so the picker follows whatever theme the terminal uses. With the kasumi theme
+# (https://github.com/ryanjayleyva/kasumi.nvim, imported in Rex from
+# extras/ghostty/kasumi) they are:
+#   1 rose    2 sage    3 blush    4 aqua    5 mauve    0 black
+# Only the muted colors (0-7) are used, and never together with bold, because
+# many terminals draw bold text in the bright colors (9-15).
+# NO_COLOR (https://no-color.org) turns every color off and leaves bold, dim,
+# and reverse video, so the list still reads.
+if [[ -n ${NO_COLOR-} ]]; then
+  accent="" green="" yellow=""
+  selected_style=$invert
+  selected_text=""
+  banner_colors=("" "" "")
+else
+  accent=$'\033[34m'        # aqua
+  green=$'\033[32m'         # sage
+  yellow=$'\033[33m'        # blush
+  # The selection bar is the accent as a background, with black text.
+  selected_style=$'\033[44m\033[30m'
+  selected_text=$'\033[22m\033[30m'
+  # The banner goes from rose through mauve to aqua.
+  banner_colors=($'\033[31m' $'\033[35m' $'\033[34m')
+fi
+border=$dim
+
+# The banner is the word "rex" in thick block letters, in the style of the
+# OpenCode logo: every stroke is one block wide and the counters are shaded.
+# # is a block, : a shaded block, and . is empty. In the full banner each block
+# is two columns wide so it looks square, and each row takes the color of its
+# band. The small banner draws one column per block and packs two rows into one
+# with the half blocks, so it keeps the same proportions at half the size.
+build_banner() {
+  local r=("###." "#..#" "#..." "#..." "#...")
+  local e=("####" "#::#" "####" "#:::" "####")
+  local x=("#...#" ".#.#." "..#.." ".#.#." "#...#")
+  local band=(1 1 2 3 3)
+  local rows=() row out ch col top bottom
+  local first second
+
+  for row in {1..$banner_height}; do
+    rows+=("${r[row]}.${e[row]}.${x[row]}")
+  done
+
+  banner_rows=()
+  for row in {1..$banner_height}; do
+    out="${banner_colors[$band[row]]}"
+    for ch in ${(s::)rows[row]}; do
+      case $ch in
+        '#') out+="██" ;;
+        ':') out+="${dim}░░${normal}" ;;
+        *)   out+="  " ;;
+      esac
+    done
+    banner_rows+=("$out$reset")
+  done
+
+  # Rows 1-2, 3-4, and 5 on its own, in the three colors.
+  banner_small_rows_art=()
+  for first in 1 3 5; do
+    second=$(( first + 1 ))
+    out="${banner_colors[$(( (first + 1) / 2 ))]}"
+    for (( col = 1; col <= ${#rows[1]}; col++ )); do
+      top=${rows[first][col]}
+      bottom="."
+      (( second <= banner_height )) && bottom=${rows[second][col]}
+      case "$top$bottom" in
+        '##')            out+="█" ;;
+        '#.'|'#:')       out+="▀" ;;
+        '.#'|':#')       out+="▄" ;;
+        '::')            out+="${dim}░${normal}" ;;
+        *)               out+=" " ;;
+      esac
+    done
+    banner_small_rows_art+=("$out$reset")
+  done
+}
+build_banner
 
 # One entry per agent, in alphabetical order.
 agent_names=()
@@ -312,11 +399,46 @@ read_key() {
   esac
 }
 
-# Draw one agent row. The selected row is a bar as wide as the terminal.
+# Print a horizontal rule of the box. $1 and $2 are the corner characters, $3 an
+# optional title (drawn bold) and $4 an optional right-aligned note. Both are
+# plain text, so their length is the width they take. $box_inner is the width
+# between the corners.
+box_rule() {
+  local left=$1 right=$2 title=$3 note=$4
+  local used=0 fill dashes empty=""
+  local line="${border}${left}${reset}"
+
+  # Shorten a title that cannot fit between the corners.
+  if (( ${#title} > box_inner - 4 )); then
+    title="${title[1,$(( box_inner - 5 ))]}…"
+  fi
+  if [[ -n $title ]]; then
+    line+="${border}─ ${reset}${bold}${title}${reset}${border} ${reset}"
+    (( used += 3 + ${#title} ))
+  fi
+  # Drop the note when the rule is too narrow for it and the title.
+  if [[ -n $note ]] && (( used + 3 + ${#note} > box_inner )); then
+    note=""
+  fi
+  if [[ -n $note ]]; then
+    (( used += 3 + ${#note} ))
+  fi
+  fill=$(( box_inner - used ))
+  (( fill < 0 )) && fill=0
+  dashes=${(l:$fill::─:)empty}
+  line+="${border}${dashes}${reset}"
+  [[ -n $note ]] && line+="${border} ${reset}${dim}${note}${reset}${border} ─${reset}"
+  line+="${border}${right}${reset}"
+  print -r -- "$line"
+}
+
+# Draw one agent row inside the box. The selected row is a bar that fills the
+# space between the borders.
 draw_agent_row() {
-  local agent=$1 columns=$2
+  local agent=$1
   local shortcut=${agent_shortcuts[agent]:-·}
   local glyph glyph_color name_color pad tag=""
+  local edge="${border}│${reset}"
 
   if [[ -n $agent_bins[agent] ]]; then
     glyph=●
@@ -330,20 +452,67 @@ draw_agent_row() {
 
   (( agent == last_used )) && tag=$last_used_tag
 
-  if (( agent == selected )); then
-    # Pad the bar to the terminal width, minus one cell so the line never wraps.
-    pad=$(( columns - 1 - row_prefix_width - ${#agent_names[agent]} - ${#tag} ))
+  pad=$(( box_inner - row_prefix_width - ${#agent_names[agent]} - ${#tag} ))
+  # Drop the tag when the row is too narrow for it.
+  if (( pad < 0 )); then
+    tag=""
+    pad=$(( box_inner - row_prefix_width - ${#agent_names[agent]} ))
     (( pad < 0 )) && pad=0
-    # Quote every argument: zsh drops an unquoted empty one, which shifts the
-    # rest and prints the padding as text.
-    printf '%s %s%s%s %-3s %s%s%*s%s\n' \
-      "$selected_style" "$glyph_color" "$glyph" "$selected_text" "$shortcut" \
-      "$agent_names[agent]" "$tag" $pad '' "$reset"
-  else
-    printf ' %s%s%s %-3s %s%s%s%s%s%s\n' \
-      "$glyph_color" "$glyph" "$reset" "$shortcut" "$name_color" \
-      "$agent_names[agent]" "$reset" "$dim" "$tag" "$reset"
   fi
+
+  # Quote every argument: zsh drops an unquoted empty one, which shifts the
+  # rest and prints the padding as text.
+  if (( agent == selected )); then
+    printf '%s%s %s%s%s %-3s %s%s%*s%s%s\n' \
+      "$edge" "$selected_style" "$glyph_color" "$glyph" "$selected_text" "$shortcut" \
+      "$agent_names[agent]" "$tag" $pad '' "$reset" "$edge"
+  else
+    printf '%s %s%s%s %-3s %s%s%s%s%s%*s%s\n' \
+      "$edge" "$glyph_color" "$glyph" "$reset" "$shortcut" "$name_color" \
+      "$agent_names[agent]" "$reset" "$dim" "$tag" $pad '' "$reset$edge"
+  fi
+}
+
+# Pick the banner size that fits the terminal: sets banner_mode to full, small,
+# or title, and header_rows to the lines it takes.
+choose_banner() {
+  local rows=$1 columns=$2
+  if (( rows >= banner_full_rows && columns >= banner_full_columns )); then
+    banner_mode=full header_rows=$banner_height
+  elif (( rows >= banner_small_rows && columns >= banner_small_columns )); then
+    banner_mode=small header_rows=${#banner_small_rows_art}
+  else
+    banner_mode=title header_rows=1
+  fi
+}
+
+# Print the banner chosen by choose_banner.
+draw_header() {
+  local columns=$1 row
+  case $banner_mode in
+    full)
+      for row in {1..$banner_height}; do
+        if (( row == 3 && columns >= subtitle_min_columns )); then
+          print -r -- " ${banner_rows[row]}   ${bold}Agent Launcher${reset}"
+        else
+          print -r -- " ${banner_rows[row]}"
+        fi
+      done
+      ;;
+    small)
+      for row in {1..${#banner_small_rows_art}}; do
+        print -r -- " ${banner_small_rows_art[row]}"
+      done
+      ;;
+    *)
+      print -r -- "${accent}▌${reset}${bold}Rex Agent Launcher${reset}"
+      ;;
+  esac
+}
+
+# Show one key and what it does, such as "enter launch".
+key_hint() {
+  print -rn -- "${accent}$1${reset}${dim} $2${reset}"
 }
 
 # Redraw the whole screen.
@@ -352,9 +521,15 @@ draw() {
   local terminal_size=$(stty size 2>/dev/null)
   local terminal_rows=${terminal_size%% *}
   local terminal_columns=${terminal_size##* }
-  local visible_rows=$(( ${terminal_rows:-24} - reserved_lines ))
+  : ${terminal_rows:=24} ${terminal_columns:=80}
+
+  local banner_mode header_rows
+  choose_banner $terminal_rows $terminal_columns
+  local visible_rows=$(( terminal_rows - reserved_lines - header_rows ))
   (( visible_rows < 3 )) && visible_rows=3
   (( visible_rows > ${#view} )) && visible_rows=${#view}
+  box_inner=$(( terminal_columns - 2 ))
+  (( box_inner < 10 )) && box_inner=10
 
   # Keep the selected row visible, along with the heading right above it.
   local selected_pos=${view[(ie)$selected]}
@@ -367,6 +542,11 @@ draw() {
   (( first_visible < 1 )) && first_visible=1
   local last_visible=$(( first_visible + visible_rows - 1 ))
 
+  # Agents scrolled out of sight above and below, for the borders.
+  local above=0 below=0 pos entry
+  for (( pos = 1; pos < first_visible; pos++ )); do (( view[pos] > 0 )) && (( above++ )); done
+  for (( pos = last_visible + 1; pos <= ${#view}; pos++ )); do (( view[pos] > 0 )) && (( below++ )); done
+
   printf '\033[2J\033[H\033[?25l'
   # Show where the agent will start, with $HOME shortened to ~. Trim long paths
   # from the left so the end of the path stays visible.
@@ -374,63 +554,89 @@ draw() {
   if [[ -n $HOME && ( $PWD == $HOME || $PWD == $HOME/* ) ]]; then
     launch_dir="~${PWD#$HOME}"
   fi
-  local max_dir=$(( ${terminal_columns:-80} - 1 - ${#launch_label} ))
+  local max_dir=$(( terminal_columns - 1 - ${#launch_label} ))
   if (( ${#launch_dir} > max_dir )); then
     (( max_dir < 2 )) && max_dir=2
     launch_dir="…${launch_dir: -$(( max_dir - 1 ))}"
   fi
 
-  print -r -- "${bold}Rex Agent Launcher${reset}"
+  draw_header $terminal_columns
   print -r -- "${dim}${launch_label}${launch_dir}${reset}"
   if (( filtering )); then
-    print -r -- "${bold}/${reset}${filter_query}${invert} ${reset}"
+    print -r -- "${accent}/${reset}${filter_query}${invert} ${reset}"
   else
     print
   fi
-  printf '%s   %-3s %s%s\n' $dim '#' 'Agents' $reset
 
-  local pos entry
+  # The first group heading sits on the top border and later ones on a rule
+  # across the list. Scrolling adds a note on the top and bottom borders.
+  local title note up_note="" down_note="" top_done=0 rule_left
+  (( above )) && up_note="▲ $above more"
+  (( below )) && down_note="▼ $below more"
+
+  if (( ${#view} == 0 )); then
+    box_rule ╭ ╮
+    printf '%s %s%s%*s%s\n' "${border}│${reset}" "$dim" "No agents match \"${filter_query}\"" \
+      $(( box_inner - 19 - ${#filter_query} )) '' "${reset}${border}│${reset}"
+  fi
+
   for (( pos = first_visible; pos <= last_visible; pos++ )); do
     entry=$view[pos]
 
-    if (( entry == -1 )); then
-      print -r -- "${bold}Installed (${installed_match_count})${reset}"
-    elif (( entry == -2 )); then
-      # Filtering lists every match, so there is nothing to show or hide.
-      if [[ -n $filter_query ]]; then
-        print -r -- "${bold}Not installed (${missing_match_count})${reset}"
-      elif (( show_missing )); then
-        print -r -- "${bold}Not installed (${missing_match_count})${reset}${dim}  ?: Hide${reset}"
+    if (( entry < 0 )); then
+      if (( entry == -1 )); then
+        title="Installed (${installed_match_count})"
+        note=""
       else
-        print -r -- "${bold}Not installed (${missing_match_count})${reset}${dim}  ?: Show${reset}"
+        title="Not installed (${missing_match_count})"
+        # Filtering lists every match, so there is nothing to show or hide.
+        if [[ -n $filter_query ]]; then
+          note=""
+        elif (( show_missing )); then
+          note="? hide"
+        else
+          note="? show"
+        fi
       fi
-    else
-      draw_agent_row $entry ${terminal_columns:-80}
+      if (( ! top_done )); then
+        box_rule ╭ ╮ "$title" "${up_note:-$note}"
+      else
+        box_rule ├ ┤ "$title" "$note"
+      fi
+      top_done=1
+      continue
     fi
-  done
-  (( ${#view} == 0 )) && print -r -- "${dim}No agents match \"${filter_query}\"${reset}"
 
-  print
+    # The list starts with an agent when the heading is scrolled off.
+    if (( ! top_done )); then
+      box_rule ╭ ╮ "" "$up_note"
+      top_done=1
+    fi
+    draw_agent_row $entry
+  done
+  box_rule ╰ ╯ "" "$down_note"
+
   # Detail lines for the selected row: its description, then where to install it.
   local description=""
   (( selected > 0 )) && description=$agent_descriptions[selected]
-  if (( ${#description} > ${terminal_columns:-80} - 1 )); then
-    description="${description[1,$(( ${terminal_columns:-80} - 2 ))]}…"
+  if (( ${#description} > terminal_columns - 1 )); then
+    description="${description[1,$(( terminal_columns - 2 ))]}…"
   fi
-  print -r -- "$description"
+  print -r -- " $description"
   if (( selected > 0 )) && [[ -z $agent_bins[selected] ]]; then
-    print -r -- "${dim}Install: ${agent_urls[selected]}${reset}"
+    print -r -- " ${dim}Install: ${agent_urls[selected]}${reset}"
   else
     print
   fi
+  local sep="${dim}  ${reset}"
   if (( filtering )); then
-    print -r -- "${dim}type to filter  up/down move  enter launch  ctrl+e args  esc clear${reset}"
+    print -r -- " $(key_hint type filter)$sep$(key_hint ↑↓ move)$sep$(key_hint enter launch)$sep$(key_hint ctrl+e args)$sep$(key_hint esc clear)"
   else
-    print -r -- "${dim}j/k move  enter launch or install  1-9 launch  ctrl+e args  / filter${reset}"
+    print -r -- " $(key_hint j/k move)$sep$(key_hint enter 'launch or install')$sep$(key_hint 1-9 launch)$sep$(key_hint ctrl+e args)$sep$(key_hint / filter)"
   fi
   if [[ -n $message ]]; then
     print
-    print -r -- "${yellow}${message}${reset}"
+    print -r -- " ${yellow}${message}${reset}"
   fi
 }
 
