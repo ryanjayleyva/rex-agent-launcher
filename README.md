@@ -1,6 +1,6 @@
 # rex-agent-launcher
 
-![Rex agent launcher popup preview](assets/agent-launcher-popup-preview.gif)
+![Rex agent launcher preview](assets/rex-agent-launcher-preview.webp)
 
 A launcher for [Rex](https://www.superlogical.com/rex/docs) that starts the
 terminal coding agent you prefer with one keypress. Open it as a popup or as a
@@ -16,6 +16,11 @@ Open the picker in one of two views:
 | -------------- | ---------------- | ------------------------------------------------- |
 | Popup          | `ctrl+a>shift+y` | floats over your work                             |
 | Pane on right  | `ctrl+a>shift+u` | splits the focused pane, so you keep it in view   |
+
+> [!NOTE]
+> The UI shown in the demo below is outdated. The latest UI is the screenshot at the top.
+
+![Rex agent launcher popup demo](assets/agent-launcher-popup-preview.gif)
 
 Runs on macOS and Linux. Requires `zsh` (`apt install zsh`, `dnf install zsh`,
 or `pacman -S zsh` on Linux).
@@ -92,7 +97,10 @@ rex.bind("ctrl+b>a", "launch_agent")
 
 ## Open in a pane on the right
 
-![Rex agent launcher pane preview](assets/agent-launcher-pane-preview.gif)
+> [!NOTE]
+> The UI shown in the demo below is outdated. The latest UI is the screenshot at the top.
+
+![Rex agent launcher pane demo](assets/agent-launcher-pane-preview.gif)
 
 `ctrl+a>shift+u` opens the same picker in a new pane to the right of the
 focused one instead of a popup, so you can keep your terminal in view while the
