@@ -6,7 +6,9 @@
 #
 # <binary> is the first binary in agents.conf, such as claude or cursor-agent.
 # --options prints one "method|command" line per way, such as
-# "brew|brew install --cask codex".
+# "curl|curl -fsSL https://claude.ai/install.sh | bash". The methods are brew,
+# curl, and npm, and which ones appear depends on the OS and on what is
+# installed.
 #
 # This script only picks the installer: install-mac.sh, install-linux.sh, or
 # install-windows.sh, next to this file. Exit statuses:
