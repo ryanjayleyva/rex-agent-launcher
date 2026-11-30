@@ -4,24 +4,24 @@ A launcher for [Rex](https://www.superlogical.com/rex/docs) that starts the
 terminal coding agent you prefer with one keypress. Open it as a popup or as a
 pane beside your work, filter by name, and start the agent in the focused pane's
 directory. It remembers your last pick and can pass extra arguments such as
-`--resume`. 21 agents are supported out of the box, with install links for the
+`--resume`. 21 agents are supported out of the box, with a menu to install the
 ones you don't have yet, and you can add your own with one line in
 `agents.conf`.
 
 Open the picker in one of two views:
 
-| View           | Key              | What it does                                      |
-| -------------- | ---------------- | ------------------------------------------------- |
-| Popup          | `ctrl+a>shift+y` | floats over your work                             |
-| Pane on right  | `ctrl+a>shift+u` | splits the focused pane, so you keep it in view   |
+| View          | Key              | What it does                                    |
+| ------------- | ---------------- | ----------------------------------------------- |
+| Popup         | `ctrl+a>shift+y` | floats over your work                           |
+| Pane on right | `ctrl+a>shift+u` | splits the focused pane, so you keep it in view |
 
 ![Rex agent launcher popup demo](assets/agent-launcher-popup-preview.gif)
 
 Runs on macOS and Linux. Requires `zsh` (`apt install zsh`, `dnf install zsh`,
 or `pacman -S zsh` on Linux).
 
-The Linux support is untested on real machines. Please
-[open an issue][issues] if something is off.
+The Linux support, including the installer, is untested on real machines.
+Please [open an issue][issues] if something is off.
 
 - Install pages open with `open` on macOS, and with `xdg-open` (or `wslview` on
   WSL) on Linux when a graphical session is available. Otherwise the picker
@@ -29,7 +29,9 @@ The Linux support is untested on real machines. Please
 - The picker starts as `zsh -l`, which reads `~/.zshenv` and `~/.zprofile` but
   not `~/.zshrc`. Set `PATH` there (for example
   `export PATH="$HOME/.local/bin:$PATH"`) or installed agents show as not
-  installed.
+  installed. The same goes for Homebrew on Linux: put its
+  `eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"` line in
+  `~/.zprofile`, or the picker won't offer the Homebrew method.
 
 ## Features
 
@@ -37,6 +39,7 @@ The Linux support is untested on real machines. Please
   terminal in view while the agent runs.
 - Installed agents are listed first. The rest sit in a collapsed "Not installed"
   group.
+- Install a missing agent from the picker with Homebrew, curl, or npm.
 - Type to filter the list by name.
 - The agent you launched last is preselected and tagged `(Last used)`.
 - The directory the agent will start in is shown under the title.
@@ -109,14 +112,14 @@ yourself, as with `key` above. See [Change the keys](#change-the-keys).
 
 ## Picker keys
 
-| Key             | Action                                         |
-| --------------- | ---------------------------------------------- |
-| `j` / `k`       | move down / up (arrow keys work too)           |
-| `enter`         | launch the agent, or open its install page     |
-| `1`-`9`         | launch the Nth installed agent                 |
+| Key             | Action                                          |
+| --------------- | ----------------------------------------------- |
+| `j` / `k`       | move down / up (arrow keys work too)            |
+| `enter`         | launch the agent, or choose how to install it   |
+| `1`-`9`         | launch the Nth installed agent                  |
 | `ctrl+e`        | launch with extra arguments, such as `--resume` |
-| `?` / `tab`     | show or hide the agents that are not installed |
-| `/` or a letter | filter the agents by name                      |
+| `?` / `tab`     | show or hide the agents that are not installed  |
+| `/` or a letter | filter the agents by name                       |
 
 Any letter except `j` and `k` starts a filter and becomes its first
 character. Press `/` first to filter by a name that starts with one of those.
@@ -131,6 +134,35 @@ While you filter:
 | `ctrl+e`      | launch it with extra arguments                 |
 | `backspace`   | delete a character, or stop filtering if empty |
 | `esc`         | clear the filter and show the full list        |
+
+## Install an agent
+
+Press `enter` on an agent that is not installed to open the install menu. It
+lists the ways to install that agent on your OS, and always ends with its
+install page. Use `j` / `k` to move, `enter` to install, and `esc` to cancel.
+The install runs in the picker, and when it finishes the agent moves to the
+"Installed" group, ready to launch.
+
+| Method       | macOS                                        | Linux                                     |
+| ------------ | -------------------------------------------- | ----------------------------------------- |
+| Homebrew     | formulae and casks, when `brew` is installed | formulae only, when `brew` is on `PATH`   |
+| curl         | the vendor's install script                  | the vendor's install script               |
+| npm          | `npm install -g`, when `npm` is installed    | `npm install -g`, when `npm` is on `PATH` |
+| Install page | opens the docs in your browser               | opens the docs, or prints the URL         |
+
+- Homebrew on Linux has no casks, so the agents that macOS installs with a cask
+  are curl-only there.
+- The curl method downloads the script first and then runs it, so a dropped
+  connection can't run half a script.
+- Which methods appear depends on the agent. For example, Auggie installs with
+  npm only, and Trae Agent only has its install page.
+- Some installers change `PATH` for new shells only. If the picker says the
+  agent is installed but not on `PATH`, open a new shell.
+- Windows has no installer yet, so the picker shows the install page.
+
+The install logic lives in [`bin/install.sh`](bin/install.sh), which picks
+`install-mac.sh` or `install-linux.sh` for your OS. To check what an agent
+offers on your machine, run `bin/install.sh claude --options`.
 
 ## Launch with arguments
 
@@ -154,29 +186,29 @@ Arguments go straight to the agent, so what works depends on the agent. The
 agents don't share one flag, and Trae Agent can't resume at all. Run
 `<agent> --help` to see what yours accepts.
 
-| Agent        | Continue the last session   | Pick a session                   | Other examples              |
-| ------------ | --------------------------- | -------------------------------- | --------------------------- |
-| Aider        | `--restore-chat-history` | none                            | `--model <model>`           |
-| Amp          | none                    | `threads continue <thread-id>`   | `--model <provider/name>`   |
-| Auggie       | `--continue`                | `--resume`                       | `--model <name>`            |
-| Claude Code  | `--continue`                | `--resume`                       | `--model <alias>`           |
-| Cline        | none                    | `--id <session-id>`              | `-m <model-id>`             |
-| CodeBuddy    | `--continue`                | `--resume`                       | `--model <model>`           |
-| Codex        | `resume --last`         | `resume`                         | `--model <name>`            |
-| Copilot CLI  | `--continue`                | `--resume`                       | `--model=<model>`           |
-| Crush        | `--continue`                | `--session <id>`                 | `--cwd <dir>`               |
-| Cursor CLI   | `--continue`                | `--resume <chatId>`              | `--model <model>`           |
-| Droid        | `--resume`                  | `--resume <sessionId>`           | `-m <id>`                   |
-| Gemini CLI   | `--resume`                  | `--resume <index or uuid>`       | `-m <model>`                |
-| Goose        | `session --resume`      | `session --resume --session-id <id>` | `session -n <name>`     |
-| Kimi Code    | `--continue`                | `--session` or `--session <id>`  | `--model <model>`           |
-| Kiro CLI     | `--resume`                  | `--resume-picker`                | `--model <model>`           |
-| Mistral Vibe | `--continue`                | `--resume` or `--resume <id>`    | `--agent <name>`            |
-| OpenCode     | `--continue`                | `--session <id>`                 | `--model <provider/model>`  |
-| Pi           | `--continue`                | `--resume`                       | `--model <pattern>`         |
-| Qoder CLI    | `--continue`                | `--resume [id]`                  | `-m <model>`                |
-| Qwen Code    | `--continue`                | `--resume <id>`                  | `-m <model>`                |
-| Trae Agent   | none                        | none                             | `--provider <name>`         |
+| Agent        | Continue the last session | Pick a session                       | Other examples             |
+| ------------ | ------------------------- | ------------------------------------ | -------------------------- |
+| Aider        | `--restore-chat-history`  | none                                 | `--model <model>`          |
+| Amp          | none                      | `threads continue <thread-id>`       | `--model <provider/name>`  |
+| Auggie       | `--continue`              | `--resume`                           | `--model <name>`           |
+| Claude Code  | `--continue`              | `--resume`                           | `--model <alias>`          |
+| Cline        | none                      | `--id <session-id>`                  | `-m <model-id>`            |
+| CodeBuddy    | `--continue`              | `--resume`                           | `--model <model>`          |
+| Codex        | `resume --last`           | `resume`                             | `--model <name>`           |
+| Copilot CLI  | `--continue`              | `--resume`                           | `--model=<model>`          |
+| Crush        | `--continue`              | `--session <id>`                     | `--cwd <dir>`              |
+| Cursor CLI   | `--continue`              | `--resume <chatId>`                  | `--model <model>`          |
+| Droid        | `--resume`                | `--resume <sessionId>`               | `-m <id>`                  |
+| Gemini CLI   | `--resume`                | `--resume <index or uuid>`           | `-m <model>`               |
+| Goose        | `session --resume`        | `session --resume --session-id <id>` | `session -n <name>`        |
+| Kimi Code    | `--continue`              | `--session` or `--session <id>`      | `--model <model>`          |
+| Kiro CLI     | `--resume`                | `--resume-picker`                    | `--model <model>`          |
+| Mistral Vibe | `--continue`              | `--resume` or `--resume <id>`        | `--agent <name>`           |
+| OpenCode     | `--continue`              | `--session <id>`                     | `--model <provider/model>` |
+| Pi           | `--continue`              | `--resume`                           | `--model <pattern>`        |
+| Qoder CLI    | `--continue`              | `--resume [id]`                      | `-m <model>`               |
+| Qwen Code    | `--continue`              | `--resume <id>`                      | `-m <model>`               |
+| Trae Agent   | none                      | none                                 | `--provider <name>`        |
 
 Notes:
 
