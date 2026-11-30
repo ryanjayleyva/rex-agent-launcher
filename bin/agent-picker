@@ -11,7 +11,9 @@
 #
 # Keys:
 #   j/k, down/up  move the selection
-#   enter         launch the agent, or open its install page if it is missing
+#   enter         launch the agent. For one that is missing, choose how to install
+#                 it (Homebrew, curl, npm, or its install page, depending on the
+#                 agent and the OS; see install.sh), then it joins the list.
 #   1-9           launch the Nth installed agent
 #   ctrl+e        launch the agent with extra arguments, such as --resume. This
 #                 is not a letter because letters start a filter.
@@ -162,6 +164,7 @@ agent_urls=()
 agent_descriptions=()  # optional, empty when the line has no fourth column
 agent_hints=()         # optional, empty when the line has no fifth column
 agent_bins=()       # binary found on PATH, empty when not installed
+agent_candidates=() # the comma-separated binaries from agents.conf
 agent_shortcuts=()  # 1-9 for the first nine installed agents, empty otherwise
 typeset -A agent_for_shortcut
 
@@ -174,6 +177,11 @@ missing_count=0     # agents not on PATH, ignoring the filter
 installed_match_count=0
 missing_match_count=0
 filtering=0         # 1 while the user is typing a filter
+choosing=0          # 1 while the install menu is open
+choice=1            # selected row of the install menu
+install_methods=()  # brew, curl, npm, or docs, one per menu row
+install_commands=() # what each method runs, shown beside it
+installer=${0:A:h}/install.sh
 filter_query=""
 message=""
 
@@ -213,6 +221,7 @@ load_agents() {
     agent_descriptions+=("${fields[4]}")
     agent_hints+=("${fields[5]}")
     agent_bins+=("$binary")
+    agent_candidates+=("$fields[2]")
 
     # Give the first nine installed agents a number key.
     if [[ -n $binary ]] && (( shortcut < 9 )); then
@@ -515,6 +524,29 @@ key_hint() {
   print -rn -- "${accent}$1${reset}${dim} $2${reset}"
 }
 
+# Print the install menu: what to install the selected agent with.
+draw_install_menu() {
+  local columns=$1 i label text
+  local sep="${dim}  ${reset}"
+
+  print -r -- " ${bold}Install $agent_names[selected] with${reset}"
+  for i in {1..${#install_methods}}; do
+    case $install_methods[i] in
+      brew) label=Homebrew ;;
+      docs) label="Install page" ;;
+      *)    label=$install_methods[i] ;;
+    esac
+    text="$(printf '%-13s' "$label")${install_commands[i]}"
+    (( ${#text} > columns - 4 )) && text="${text[1,$(( columns - 5 ))]}…"
+    if (( i == choice )); then
+      printf ' %s %-*s %s\n' "$selected_style" $(( columns - 4 )) "$text" "$reset"
+    else
+      printf '  %s%s%s\n' "$dim" "$text" "$reset"
+    fi
+  done
+  print -r -- " $(key_hint j/k move)$sep$(key_hint enter install)$sep$(key_hint esc cancel)"
+}
+
 # Redraw the whole screen.
 draw() {
   # "stty size" prints "rows columns".
@@ -525,7 +557,10 @@ draw() {
 
   local banner_mode header_rows
   choose_banner $terminal_rows $terminal_columns
-  local visible_rows=$(( terminal_rows - reserved_lines - header_rows ))
+  # The install menu takes a title and a footer, and a row for every method.
+  local menu_rows=0
+  (( choosing )) && menu_rows=$(( ${#install_methods} - 1 ))
+  local visible_rows=$(( terminal_rows - reserved_lines - header_rows - menu_rows ))
   (( visible_rows < 3 )) && visible_rows=3
   (( visible_rows > ${#view} )) && visible_rows=${#view}
   box_inner=$(( terminal_columns - 2 ))
@@ -616,23 +651,27 @@ draw() {
   done
   box_rule ╰ ╯ "" "$down_note"
 
-  # Detail lines for the selected row: its description, then where to install it.
-  local description=""
-  (( selected > 0 )) && description=$agent_descriptions[selected]
-  if (( ${#description} > terminal_columns - 1 )); then
-    description="${description[1,$(( terminal_columns - 2 ))]}…"
-  fi
-  print -r -- " $description"
-  if (( selected > 0 )) && [[ -z $agent_bins[selected] ]]; then
-    print -r -- " ${dim}Install: ${agent_urls[selected]}${reset}"
+  if (( choosing )); then
+    draw_install_menu $terminal_columns
   else
-    print
-  fi
-  local sep="${dim}  ${reset}"
-  if (( filtering )); then
-    print -r -- " $(key_hint type filter)$sep$(key_hint ↑↓ move)$sep$(key_hint enter launch)$sep$(key_hint ctrl+e args)$sep$(key_hint esc clear)"
-  else
-    print -r -- " $(key_hint j/k move)$sep$(key_hint enter 'launch or install')$sep$(key_hint 1-9 launch)$sep$(key_hint ctrl+e args)$sep$(key_hint / filter)"
+    # Detail lines for the selected row: its description, then where to install it.
+    local description=""
+    (( selected > 0 )) && description=$agent_descriptions[selected]
+    if (( ${#description} > terminal_columns - 1 )); then
+      description="${description[1,$(( terminal_columns - 2 ))]}…"
+    fi
+    print -r -- " $description"
+    if (( selected > 0 )) && [[ -z $agent_bins[selected] ]]; then
+      print -r -- " ${dim}Install: ${agent_urls[selected]}${reset}"
+    else
+      print
+    fi
+    local sep="${dim}  ${reset}"
+    if (( filtering )); then
+      print -r -- " $(key_hint type filter)$sep$(key_hint ↑↓ move)$sep$(key_hint enter launch)$sep$(key_hint ctrl+e args)$sep$(key_hint esc clear)"
+    else
+      print -r -- " $(key_hint j/k move)$sep$(key_hint enter 'launch or install')$sep$(key_hint 1-9 launch)$sep$(key_hint ctrl+e args)$sep$(key_hint / filter)"
+    fi
   fi
   if [[ -n $message ]]; then
     print
@@ -658,7 +697,102 @@ open_url() {
   fi
 }
 
-# Launch the selected agent, or open its install page if it is missing. Any
+# Forget the loaded agents and read agents.conf again, so one that was just
+# installed moves to the "Installed" group.
+reload_agents() {
+  agent_names=() agent_urls=() agent_descriptions=() agent_hints=()
+  agent_bins=() agent_candidates=() agent_shortcuts=()
+  agent_for_shortcut=()
+  installed_count=0 missing_count=0 last_used=0 first_visible=1
+  load_agents
+  agent_count=${#agent_names}
+  count_groups
+  build_view
+  select_first_listed
+  select_last_used
+}
+
+# Print the binary install.sh knows an agent by: the first one in agents.conf.
+primary_binary() {
+  local candidates=(${(s:,:)agent_candidates[$1]})
+  print -r -- $candidates[1]
+}
+
+# Open the install menu for the selected agent. The menu lists what install.sh
+# offers for this OS and always ends with the agent's install page. When
+# install.sh has nothing to offer, such as on an OS without an installer yet,
+# open the page right away.
+begin_install() {
+  local name=$agent_names[selected] url=$agent_urls[selected]
+  local lines line
+  install_methods=() install_commands=()
+
+  if lines=$("$installer" "$(primary_binary $selected)" --options 2>/dev/null); then
+    for line in ${(f)lines}; do
+      install_methods+=("${line%%|*}")
+      install_commands+=("${line#*|}")
+    done
+  fi
+
+  if (( ${#install_methods} == 0 )); then
+    if open_url "$url"; then
+      message="$name is not installed. Opened $url in your browser."
+    else
+      message="$name is not installed. Install: $url"
+    fi
+    return
+  fi
+
+  install_methods+=(docs)
+  install_commands+=("$url")
+  choice=1
+  choosing=1
+}
+
+# Run the install menu's choice. Installing happens in the terminal with the
+# installer's own output, then the list is rebuilt to show the result.
+run_install() {
+  local method=$install_methods[choice] name=$agent_names[selected] url=$agent_urls[selected]
+  local primary=$(primary_binary $selected)
+  local result i
+  choosing=0
+
+  if [[ $method == docs ]]; then
+    if open_url "$url"; then
+      message="Opened $url in your browser."
+    else
+      message="Install: $url"
+    fi
+    return
+  fi
+
+  printf '\033[?25h\033[2J\033[H'
+  print -r -- "${bold}Installing $name${reset}"
+  print
+  "$installer" "$primary" --method "$method"
+  result=$?
+  rehash
+  print
+  print -rn -- "${dim}Press enter to go back to the list${reset}"
+  read -r
+
+  reload_agents
+  for i in {1..$agent_count}; do
+    if [[ $agent_names[i] == $name ]]; then
+      [[ -n $agent_bins[i] ]] && selected=$i
+      break
+    fi
+  done
+  if (( result != 0 )); then
+    message="Installing $name failed (exit status $result)."
+  elif [[ -n $agent_bins[selected] && $agent_names[selected] == $name ]]; then
+    message="$name is installed. Press enter to launch it."
+  else
+    message="$name installed, but $primary is not on PATH yet. Open a new shell."
+  fi
+}
+
+# Launch the selected agent, or offer to install it if it is missing. Any
 # arguments are passed on to the agent.
 launch_selected() {
   # The filter can match no agent.
@@ -675,11 +809,7 @@ launch_selected() {
     exec "$bin" "$@"
   fi
 
-  if open_url "$url"; then
-    message="$name is not installed. Opened $url in your browser."
-  else
-    message="$name is not installed. Install: $url"
-  fi
+  begin_install
 }
 
 # Ask for extra arguments, then launch the selected agent with them. A missing
@@ -722,6 +852,16 @@ handle_browse_key() {
   esac
 }
 
+# Act on $key while the install menu is open.
+handle_choose_key() {
+  case $key in
+    j|down|$'\016') (( choice < ${#install_methods} )) && (( choice++ )) ;;
+    k|up|$'\020')   (( choice > 1 )) && (( choice-- )) ;;
+    escape|q)       choosing=0 ;;
+    $'\n'|$'\r')    run_install ;;
+  esac
+}
+
 # Act on $key while typing a filter.
 handle_filter_key() {
   case $key in
@@ -760,7 +900,9 @@ while true; do
   read_key || exit 0
   message=""
 
-  if (( filtering )); then
+  if (( choosing )); then
+    handle_choose_key
+  elif (( filtering )); then
     handle_filter_key
   else
     handle_browse_key
