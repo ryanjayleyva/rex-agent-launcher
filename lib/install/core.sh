@@ -32,10 +32,11 @@ install_command_for() {
   esac
 }
 
-# Run the install for one method.
+# Run the install for one method. $installer_script is not local, because the
+# EXIT trap that removes the downloaded installer runs after this function has
+# returned, and with set -u a variable that is gone by then is an error.
 run_install() {
   local method=$1
-  local installer_script
 
   case $method in
   brew)
