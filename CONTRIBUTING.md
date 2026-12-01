@@ -6,9 +6,10 @@ right now is session support for more agents.
 ## Where help is needed
 
 The launcher itself already lists many agents in [`agents.conf`](agents.conf).
-What is agent-specific is reading an agent's past sessions, which
-[`bin/handoff`](bin/handoff) and [`bin/session-browser`](bin/session-browser)
-do today for Claude Code only.
+What is agent-specific is reading an agent's past sessions. Today only Claude
+Code has a reader, [`sessions/claude.zsh`](sessions/claude.zsh), which
+[`bin/session-browser`](bin/session-browser) uses, and
+[`bin/handoff`](bin/handoff) has its own lookup for Claude Code.
 
 | Agent       | Session support | Who                 |
 |-------------|-----------------|---------------------|
@@ -29,7 +30,8 @@ write code.
 
 ## Adding session support for an agent
 
-Use the Claude Code implementation as the reference. For a new agent, work out:
+Use the Claude Code reader, [`sessions/claude.zsh`](sessions/claude.zsh), as
+the reference. For a new agent, work out:
 
 1. Where its session files live, and how to find the ones for a directory.
 2. How a session's title and latest messages can be read from them.
@@ -37,10 +39,43 @@ Use the Claude Code implementation as the reference. For a new agent, work out:
 
 Then add:
 
-- A way for `handoff` to print and copy that prompt for the agent's sessions.
-- A way for `session-browser` to list, preview and copy them.
+- `sessions/<agent>.zsh`, a reader that provides the same names as the Claude
+  Code one. Its header lists them:
+  - `agent_name`, `browser_title` and `default_projects_directory`
+  - `load_sessions`, which fills the lists of sessions and projects that
+    `session-browser` draws
+  - `project_folder_for`, `read_session_title`, `read_project_directory` and
+    `read_latest_messages`
 - A short section in the README, like the one for Claude Code, naming the
   folder the sessions are read from and what the prompt contains.
+
+Two parts are not built yet, so describe how you would do them in your issue:
+
+- `session-browser` sources `sessions/claude.zsh` only. How it picks between
+  readers, or shows the sessions of several agents, is still open.
+- `handoff` is a bash script and only finds Claude Code transcripts, so it
+  can't use a zsh reader. How it prints the prompt for another agent is
+  still open.
+
+## Project layout
+
+| Path                     | What it is                                        |
+|--------------------------|---------------------------------------------------|
+| `bin/agent-picker`       | the agent list, in a popup or a pane on the right |
+| `bin/session-browser`    | the session list, in a pane on the left           |
+| `bin/handoff`            | prints and copies the prompt for a session        |
+| `bin/install.sh`         | picks the installer for this OS                   |
+| `lib/install/core.sh`    | the install steps that every OS shares            |
+| `lib/install/mac.sh`     | the macOS installer and its table of agents       |
+| `lib/install/linux.sh`   | the Linux installer and its table of agents       |
+| `lib/tui.zsh`            | `read_key` and `key_hint`, for both terminal UIs  |
+| `sessions/claude.zsh`    | the Claude Code reader for `session-browser`      |
+| `agents.conf`            | the agents the picker lists                       |
+| `init.lua`               | the Rex plugin: the keys and the panes they open  |
+
+The scripts in `bin/` find the other files from their own path, so they work
+from any directory. The installers and `handoff` are bash 3.2, which macOS
+ships, and the terminal UIs are zsh.
 
 Nothing is copied out of a session. The prompt only points at the transcript on
 the user's machine, so keep it that way.
