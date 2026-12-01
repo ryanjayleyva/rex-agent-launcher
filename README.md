@@ -298,12 +298,8 @@ Remove the `require` line from `~/.config/rex/init.lua` and reload.
 
 ## Contributing
 
-After cloning, enable the pre-commit hook, which validates `init.lua`
-with `rex config check`:
-
-```sh
-git config core.hooksPath .githooks
-```
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, where help is needed, and
+how to name a pull request.
 
 ## Feedback
 
