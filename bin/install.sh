@@ -29,12 +29,31 @@ detect_os() {
   esac
 }
 
+# Print the path of a file with every symlink to it followed, so a symlink to
+# this script still finds lib/install next to the real one. readlink -f would do
+# it, but older macOS does not have it.
+real_path_of() {
+  local path=$1
+  local target
+
+  while [[ -L $path ]]; do
+    target=$(readlink "$path")
+    # A relative target is relative to the folder the link is in.
+    if [[ $target == /* ]]; then
+      path=$target
+    else
+      path=$(dirname "$path")/$target
+    fi
+  done
+  echo "$path"
+}
+
 if ! operating_system=$(detect_os); then
   echo "install.sh: unsupported OS: $(uname -s)" >&2
   exit 3
 fi
 
-script_directory=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+script_directory=$(cd "$(dirname "$(real_path_of "${BASH_SOURCE[0]}")")" && pwd)
 installer=$script_directory/../lib/install/$operating_system.sh
 
 if [[ ! -x $installer ]]; then
