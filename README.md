@@ -164,8 +164,9 @@ The install runs in the picker, and when it finishes the agent moves to the
 - Windows has no installer yet, so the picker shows the install page.
 
 The install logic lives in [`bin/install.sh`](bin/install.sh), which picks
-`install-mac.sh` or `install-linux.sh` for your OS. To check what an agent
-offers on your machine, run `bin/install.sh claude --options`.
+[`lib/install/mac.sh`](lib/install/mac.sh) or
+[`lib/install/linux.sh`](lib/install/linux.sh) for your OS. To check what an
+agent offers on your machine, run `bin/install.sh claude --options`.
 
 ## Launch with arguments
 

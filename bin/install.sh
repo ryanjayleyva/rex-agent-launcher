@@ -10,8 +10,8 @@
 # curl, and npm, and which ones appear depends on the OS and on what is
 # installed.
 #
-# This script only picks the installer: install-mac.sh, install-linux.sh, or
-# install-windows.sh, next to this file. Exit statuses:
+# This script only picks the installer: mac.sh, linux.sh, or windows.sh, in
+# lib/install of this repository. Exit statuses:
 #   1  unknown agent (from the installer)
 #   2  the agent has no automated install here (from the installer)
 #   3  this OS has no installer yet, so the caller should open the docs page
@@ -35,7 +35,7 @@ if ! operating_system=$(detect_os); then
 fi
 
 script_directory=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-installer=$script_directory/install-$operating_system.sh
+installer=$script_directory/../lib/install/$operating_system.sh
 
 if [[ ! -x $installer ]]; then
   echo "install.sh: no installer for $operating_system yet" >&2

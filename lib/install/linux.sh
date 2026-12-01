@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Install a coding agent from agents.conf on Linux, with Homebrew, curl, or npm.
 #
-# Usage: install-linux.sh <binary> --options        list "method|command" lines
-#        install-linux.sh <binary> --method <name>  install with brew, curl, or npm
+# Usage: linux.sh <binary> --options        list "method|command" lines
+#        linux.sh <binary> --method <name>  install with brew, curl, or npm
 #
 # <binary> is the first binary in agents.conf, such as claude or cursor-agent.
 # Run it through install.sh, which picks the script for the OS. Exit statuses:
@@ -98,7 +98,7 @@ if [[ -z $binary || ($action != --options && $action != --method) ]]; then
 fi
 
 if ! install_sources=$(install_sources_for "$binary"); then
-  echo "install-linux.sh: unknown agent: $binary" >&2
+  echo "linux.sh: unknown agent: $binary" >&2
   exit 1
 fi
 IFS='|' read -r brew_package curl_url npm_package <<<"$install_sources"
@@ -110,7 +110,7 @@ available_methods=()
 [[ -n $npm_package ]] && command -v npm >/dev/null && available_methods+=(npm)
 
 if ((${#available_methods[@]} == 0)); then
-  echo "install-linux.sh: no automated install for $binary" >&2
+  echo "linux.sh: no automated install for $binary" >&2
   exit 2
 fi
 
@@ -122,7 +122,7 @@ if [[ $action == --options ]]; then
 fi
 
 if [[ " ${available_methods[*]} " != *" $chosen_method "* ]]; then
-  echo "install-linux.sh: $binary cannot be installed with '$chosen_method' (try: ${available_methods[*]})" >&2
+  echo "linux.sh: $binary cannot be installed with '$chosen_method' (try: ${available_methods[*]})" >&2
   exit 1
 fi
 
