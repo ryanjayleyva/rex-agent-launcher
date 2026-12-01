@@ -27,10 +27,16 @@
 # tool.
 #
 # Titles and previews need jq. Without it, rows show the session id.
+#
+# What is specific to Claude Code, such as where its sessions are and how to
+# read a title or a preview from one, is in sessions/claude.zsh.
 
 zmodload zsh/stat zsh/datetime
 
-projects_directory=${1:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects}
+# Where Claude Code keeps its sessions and how to read them.
+source "${0:A:h:h}/sessions/claude.zsh"
+
+projects_directory=${1:-$default_projects_directory}
 handoff_script=${0:A:h}/handoff
 # read_key and key_hint, which agent-picker uses too.
 source "${0:A:h:h}/lib/tui.zsh"
@@ -127,39 +133,10 @@ above=0 below=0     # sessions scrolled out of sight above and below
 # The lines of the preview, one entry per line: see build_preview.
 preview_plain=() preview_colored=()
 
-# Read every session in the projects folder. Subagent transcripts live deeper,
-# in a folder named after their session, so they are not listed.
-load_sessions() {
-  local file folder project stamp
-
-  # (N.om): no error when nothing matches, plain files only, newest first.
-  for file in $projects_directory/*/*.jsonl(N.om); do
-    folder=${file:h:t}
-    project=${project_for_folder[$folder]:-0}
-    if (( project == 0 )); then
-      project_folders+=($folder)
-      project=${#project_folders}
-      project_for_folder[$folder]=$project
-      # The files come newest first, so a project's first one is its newest.
-      project_newest_session+=($(( ${#session_files} + 1 )))
-      project_session_counts+=(0)
-    fi
-    (( project_session_counts[project]++ ))
-
-    zstat -A stamp +mtime $file
-    session_files+=($file)
-    session_ids+=(${${file:t:r}//[[:cntrl:]]/ })
-    session_projects+=($project)
-    session_times+=($stamp[1])
-  done
-  session_count=${#session_files}
-}
-
 # Put the project for the current directory first and the rest after it, newest
-# first. Claude Code names a project's folder after its directory with every
-# character that is not a letter or digit replaced by a dash.
+# first.
 order_projects() {
-  local current=${project_for_folder[${PWD//[^a-zA-Z0-9]/-}]:-0}
+  local current=${project_for_folder[$(project_folder_for $PWD)]:-0}
   local project
 
   project_order=()
@@ -250,37 +227,17 @@ format_age() {
   fi
 }
 
-# Print the last title Claude Code gave the session in file $1, which is the
-# current one. Prints nothing when it has none.
-read_ai_title() {
-  local line=$(grep -E '"type": ?"ai-title"' $1 | tail -n 1)
-  [[ -n $line ]] || return 0
-  print -r -- $line | jq -r '.aiTitle // empty' 2>/dev/null
-}
-
-# Print the first message you typed in the session in file $1. A message you
-# typed has a string for its content, and a tool result has a list. Only the
-# first few candidates are read, so a long session is not.
-read_first_prompt() {
-  grep -E '"kind": ?"human"' $1 | head -n 20 |
-    jq -r 'select((.message.content | type) == "string") | .message.content' \
-      2>/dev/null |
-    head -n 1
-}
-
-# Set REPLY to the title of a session: the one Claude Code gave it, else the
-# first message you typed, else the session id. It is read from the file the
-# first time a row is drawn, so opening the browser does not read every
-# transcript. This cannot run in a $(...), or the cache would be lost with the
-# subshell.
+# Set REPLY to the title of a session: the one read_session_title reads from
+# the file, else the session id. It is read the first time a row is drawn, so
+# opening the browser does not read every transcript. This cannot run in a
+# $(...), or the cache would be lost with the subshell.
 session_title() {
   local session=$1
   local title=""
 
   if (( ! ${+title_cache[$session]} )); then
     if (( have_jq )); then
-      title=$(read_ai_title $session_files[$session])
-      [[ -n $title ]] || title=$(read_first_prompt $session_files[$session])
+      title=$(read_session_title $session_files[$session])
     fi
     # Make it one line, with single spaces.
     title=${title//[[:cntrl:]]/ }
@@ -293,18 +250,15 @@ session_title() {
 }
 
 # Set REPLY to the directory of a project, with $HOME shortened to ~. It is read
-# from the newest session, because the folder name alone can't be turned back
-# into a path: dashes in it may have been slashes, dots, or dashes.
+# from the newest session by read_project_directory, else it is the folder
+# name.
 project_label() {
   local project=$1
   local newest=$session_files[$project_newest_session[$project]]
-  local dir line
+  local dir
 
   if (( ! ${+project_label_cache[$project]} )); then
-    line=$(grep -m 1 -o -E '"cwd": ?"[^"]*"' $newest)
-    dir=${line#*:}
-    dir=${${dir# }#\"}
-    dir=${dir%\"}
+    dir=$(read_project_directory $newest)
     [[ -n $dir ]] || dir=$project_folders[$project]
     dir=${dir//[[:cntrl:]]/ }
     if [[ -n $HOME && ( $dir == $HOME || $dir == $HOME/* ) ]]; then
@@ -383,24 +337,14 @@ draw_session_row() {
   fi
 }
 
-# Read the latest messages of session $1 into $preview_cache: the ones you
-# typed, and the text of what Claude answered, as "you: ..." and "ai: ..."
-# lines. Whitespace, including newlines, becomes a single space so a message is
-# one line. Each line of the transcript is parsed alone, so a damaged one costs
-# only itself.
+# Read the latest messages of session $1 into $preview_cache, as the "you: ..."
+# and "ai: ..." lines that read_latest_messages prints.
 load_preview_messages() {
   local session=$1
   (( ${+preview_cache[$session]} )) && return
 
-  preview_cache[$session]=$(jq -rR '
-    def flat: gsub("\\s+"; " ");
-    fromjson? | (select(.type == "user" and .origin.kind == "human"
-                        and ((.message.content | type) == "string"))
-                  | "you: " + (.message.content | flat)),
-                (select(.type == "assistant")
-                  | .message.content[]? | select(.type == "text")
-                  | "ai: " + (.text | flat))
-  ' $session_files[$session] 2>/dev/null | tail -n $preview_messages)
+  preview_cache[$session]=$(read_latest_messages $session_files[$session] \
+    $preview_messages)
 }
 
 # Add a line of plain text to the preview, such as why there is nothing to show.
@@ -579,7 +523,7 @@ plan_list_window() {
 draw_title() {
   local subtitle="Copy a prompt that points an agent at one"
 
-  print -r -- "${accent}▌${reset}${bold}Claude Sessions${reset}"
+  print -r -- "${accent}▌${reset}${bold}${browser_title}${reset}"
   if (( show_subtitle )); then
     fit_width "$subtitle" $(( terminal_columns - 1 ))
     print -r -- "${dim}${REPLY}${reset}"
@@ -621,7 +565,7 @@ draw_list() {
 }
 
 # Draw the id of the selected session and when it was last used, where it can be
-# read in full and matched with what Claude Code prints.
+# read in full and matched with what the agent prints.
 draw_detail() {
   local age
   format_age $session_times[selected]
@@ -742,7 +686,7 @@ fi
 
 load_sessions
 if (( session_count == 0 )); then
-  print -r -- "No Claude Code sessions in $projects_directory"
+  print -r -- "No $agent_name sessions in $projects_directory"
   print
   print -rn -- "${dim}Press any key to close${reset}"
   read -rsk1
