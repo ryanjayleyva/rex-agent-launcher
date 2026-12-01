@@ -4,17 +4,23 @@
 --   require("rex-agent-launcher").setup()
 --   require("rex-agent-launcher").setup({ key = "ctrl+a>shift+y", pane_key = "ctrl+a>shift+u" })
 --
+-- A third chord opens a browser of your Claude Code sessions in a pane on the
+-- left: space previews one and enter copies a prompt that points an agent at it.
+--
 -- Options (all optional):
 --   key       chord that opens the picker in a popup; false to skip binding.
 --             Default "ctrl+a>shift+y"
 --   pane_key  chord that opens the picker in a pane on the right; false to
 --             skip binding. Default "ctrl+a>shift+u"
+--   sessions_key
+--             chord that opens the Claude Code session browser in a pane on the
+--             left; false to skip binding. Default "ctrl+a>shift+["
 --   agents    path to your own agents file (see agents.conf).
 --             Default: agents.conf shipped with this repo
 --   bounds    popup size as { x, y, width, height } fractions.
 --             Default { 0.1, 0.1, 0.8, 0.8 }
---   ratio     share of the width the existing pane keeps when the picker opens
---             on the right, between 0 and 1. Default 0.65
+--   ratio     share of the width the existing pane keeps when the picker or the
+--             session browser opens beside it, between 0 and 1. Default 0.65
 
 local M = {}
 
@@ -66,6 +72,7 @@ function M.setup(opts)
 	opts = opts or {}
 	local dir = root()
 	local picker = dir .. "/bin/agent-picker"
+	local session_browser = dir .. "/bin/session-browser"
 	local agents = opts.agents or (dir .. "/agents.conf")
 	local bounds = opts.bounds or { 0.1, 0.1, 0.8, 0.8 }
 	local ratio = opts.ratio or 0.65
@@ -77,16 +84,26 @@ function M.setup(opts)
 	if pane_key == nil then
 		pane_key = "ctrl+a>shift+u"
 	end
+	local sessions_key = opts.sessions_key
+	if sessions_key == nil then
+		sessions_key = "ctrl+a>shift+["
+	end
 
-	-- The picker block is the same in both views; only where it opens differs.
-	local function picker_layout(ctx)
+	-- A terminal block that runs one of the scripts in bin/ in the focused
+	-- pane's directory, with the arguments after it.
+	local function script_layout(ctx, script, ...)
 		return rex.layout.block({
 			flavor = "com.superlogical.terminal.shell",
 			options = {
 				cwd = focused_cwd(ctx.block_id),
-				command = { "sh", "-c", launcher, "sh", picker, agents },
+				command = { "sh", "-c", launcher, "sh", script, ... },
 			},
 		})
+	end
+
+	-- The picker block is the same in both views; only where it opens differs.
+	local function picker_layout(ctx)
+		return script_layout(ctx, picker, agents)
 	end
 
 	rex.action({
@@ -120,11 +137,34 @@ function M.setup(opts)
 		end,
 	})
 
+	rex.action({
+		name = "browse_sessions",
+		title = "Browse Claude Code Sessions",
+		category = "Agents",
+
+		run = function(ctx)
+			return rex.session.new_split({
+				anchor_id = ctx.block_id,
+				direction = "horizontal",
+				-- The new pane is the part before the existing one, and the ratio is
+				-- what that part gets, so this leaves it the same share as the
+				-- picker has on the right.
+				side = "before",
+				ratio = 1 - ratio,
+				focus = true,
+				layout = script_layout(ctx, session_browser),
+			})
+		end,
+	})
+
 	if key then
 		rex.bind(key, "launch_agent")
 	end
 	if pane_key then
 		rex.bind(pane_key, "launch_agent_pane")
+	end
+	if sessions_key then
+		rex.bind(sessions_key, "browse_sessions")
 	end
 end
 
