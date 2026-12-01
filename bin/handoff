@@ -32,7 +32,9 @@ print_usage() {
 
 # Print the folder Claude Code keeps this directory's sessions in. It is the
 # directory path with every character that is not a letter or digit replaced by
-# a dash, so /Users/me/my.app becomes -Users-me-my-app.
+# a dash, so /Users/me/my.app becomes -Users-me-my-app. project_folder_for in
+# sessions/claude.zsh has the same rule for session-browser. It is written
+# twice because this script is bash and cannot source a zsh file.
 project_directory_for() {
   local directory=$1
   echo "$projects_directory/${directory//[^a-zA-Z0-9]/-}"
