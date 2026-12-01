@@ -32,6 +32,8 @@ zmodload zsh/stat zsh/datetime
 
 projects_directory=${1:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects}
 handoff_script=${0:A:h}/handoff
+# read_key and key_hint, which agent-picker uses too.
+source "${0:A:h:h}/lib/tui.zsh"
 
 # Linux popups often start with no UTF-8 locale (LANG unset, or C/POSIX), which
 # makes zsh count bytes instead of characters and mis-size the rows. Use C.UTF-8
@@ -313,39 +315,6 @@ project_label() {
   REPLY=$project_label_cache[$project]
 }
 
-# Read one key into $key. Name the keys that need it: "up", "down", and
-# "escape" for a lone escape. Other escape sequences become an empty key. This
-# is the same function as in agent-picker.
-read_key() {
-  local sequence="" next
-  read -rsk1 key || return 1
-  [[ $key == $'\e' ]] || return 0
-
-  # A lone escape key has nothing after it.
-  if ! read -rsk1 -t 0.05 next; then
-    key=escape
-    return 0
-  fi
-
-  # Read the rest of the sequence: "[" runs up to a letter or "~" ("[A",
-  # "[3~"), and "O" is followed by one more character ("OA").
-  sequence=$next
-  if [[ $next == '[' ]]; then
-    while read -rsk1 -t 0.05 next; do
-      sequence+=$next
-      [[ $next == [A-Za-z~] ]] && break
-    done
-  elif [[ $next == 'O' ]]; then
-    read -rsk1 -t 0.05 next && sequence+=$next
-  fi
-
-  case $sequence in
-    '[A'|'OA') key=up ;;
-    '[B'|'OB') key=down ;;
-    *) key="" ;;
-  esac
-}
-
 # Print a horizontal rule of the box. $1 and $2 are the corner characters, $3 an
 # optional title (drawn bold) and $4 an optional right-aligned note. Both are
 # plain text, so their width is the width they take. $box_inner is the width
@@ -531,11 +500,6 @@ draw_preview_row() {
   local edge="${border}│${reset}"
   (( pad < 0 )) && pad=0
   printf '%s %s%*s %s\n' "$edge" "$colored" $pad '' "$edge"
-}
-
-# Show one key and what it does, such as "enter copy".
-key_hint() {
-  print -rn -- "${accent}$1${reset}${dim} $2${reset}"
 }
 
 # Read the size of the terminal into $terminal_rows and $terminal_columns, and
