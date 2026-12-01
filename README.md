@@ -45,6 +45,9 @@ Please [open an issue][issues] if something is off.
 - The directory the agent will start in is shown under the title.
 - The selected agent's short description shows under the list.
 - Add your own agents in [`agents.conf`](agents.conf), one line each.
+- Browse your Claude Code sessions in a pane on the left, preview one, and copy
+  a prompt that points any other agent at it. See
+  [Continue a Claude Code session in another agent](#continue-a-claude-code-session-in-another-agent).
 
 ## Get started
 
@@ -223,6 +226,71 @@ Notes:
 
 This table comes from each agent's official docs and can change between
 versions. The Claude Code flags were also checked against `claude --help`.
+
+## Continue a Claude Code session in another agent
+
+Resuming only works inside the agent that started the session. To give a
+different agent the context of an earlier Claude Code session, press
+`ctrl+a>shift+[`. It opens a browser of your sessions in a pane on the left,
+the same size as the picker's pane on the right.
+
+```text
+╭─ ~/Developer/my-app (2) ──────────────╮
+│ 2m   Add the session browser          │
+│ 1d   fix the login redirect           │
+├─ ~/Developer/other-app (1) ───────────┤
+│ 2h   Fix login bug                    │
+╰───────────────────────────────────────╯
+```
+
+Every project folder in `~/.claude/projects` is a group, with the one for the
+focused pane's directory first. Each row shows how long ago the session was last
+used and its title: the one Claude Code gave it, or else your first message.
+
+| Key         | Action                                                      |
+| ----------- | ----------------------------------------------------------- |
+| `j` / `k`   | move down / up (arrow keys work too)                        |
+| `g` / `G`   | jump to the first / last session                            |
+| `space`     | show or hide a preview of the session's latest messages     |
+| `enter`     | copy the prompt below and keep the browser open             |
+| `esc`       | close the preview, or close the browser when it is closed   |
+| `q`         | close the browser                                           |
+
+The prompt it copies is:
+
+```text
+Read /Users/you/.claude/projects/<project>/<session-id>.jsonl for context on the previous task.
+```
+
+A green "Copied" line shows under the preview. The browser stays open, so you
+can paste the prompt into any agent that can read files, for example one you
+open with `ctrl+a>shift+u`, and come back for another session. Close it with
+`q`.
+
+The path is absolute because an agent's file reader may not expand `~`.
+
+The copy goes to your clipboard with the system's tool (`pbcopy`, `wl-copy`,
+`xclip`, or `xsel`) and with an escape sequence that Rex handles itself, so it
+also works over ssh and on Linux without a clipboard tool.
+
+Titles and the preview need [`jq`](https://jqlang.org). Without it the rows show
+the session ID and the preview says to install it.
+
+Change the key with `sessions_key`, or pass `sessions_key = false` and bind the
+`browse_sessions` action yourself. The pane uses the same `ratio` as the picker.
+
+```lua
+require("rex-agent-launcher").setup({ sessions_key = "ctrl+b>s" })
+```
+
+> [!WARNING]
+> The prompt only holds the path, but the transcript it points to has everything
+> that was shown in that session, including any tokens or secrets. It never
+> leaves your machine unless the agent you paste it into sends it to its model.
+
+Without Rex, [`bin/handoff`](bin/handoff) prints and copies the same prompt. It
+uses the Claude Code session it runs in, or else the most recent one for the
+current directory, or the session ID or `.jsonl` transcript file you pass.
 
 ## Uninstall
 
