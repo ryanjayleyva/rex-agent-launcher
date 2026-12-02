@@ -34,6 +34,18 @@ if ! command -v zsh >/dev/null 2>&1; then
   read -r _
   exit 1
 fi
+
+# A login shell does not read ~/.zshrc or ~/.bashrc, which is where many
+# installers put their PATH line, so agents would all show as not installed. Ask
+# the user's own interactive shell for its PATH (see lib/login-path.sh). $1 is
+# the script to run, in bin/, so the helper is found from it. A missing or empty
+# answer leaves PATH as it is.
+rc_path=$(sh "${1%/*}/../lib/login-path.sh" 2>/dev/null)
+if [ -n "$rc_path" ]; then
+  PATH=$rc_path
+  export PATH
+fi
+unset rc_path
 exec zsh -l "$@"
 ]]
 
