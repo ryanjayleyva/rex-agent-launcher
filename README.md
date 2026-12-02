@@ -20,18 +20,27 @@ Open the picker in one of two views:
 Runs on macOS and Linux. Requires `zsh` (`apt install zsh`, `dnf install zsh`,
 or `pacman -S zsh` on Linux).
 
-The Linux support, including the installer, is untested on real machines.
-Please [open an issue][issues] if something is off.
+A GitHub Actions workflow runs the tests and script checks on Ubuntu and macOS
+on every push. The launcher hasn't been tried by hand on a Linux desktop, and Windows
+is not supported. Please [open an issue][issues] if something is off.
 
 - Install pages open with `open` on macOS, and with `xdg-open` (or `wslview` on
   WSL) on Linux when a graphical session is available. Otherwise the picker
   prints the URL.
-- The picker starts as `zsh -l`, which reads `~/.zshenv` and `~/.zprofile` but
-  not `~/.zshrc`. Set `PATH` there (for example
-  `export PATH="$HOME/.local/bin:$PATH"`) or installed agents show as not
-  installed. The same goes for Homebrew on Linux: put its
-  `eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"` line in
-  `~/.zprofile`, or the picker won't offer the Homebrew method.
+- The picker itself runs as `zsh -l`, which reads `~/.zshenv` and `~/.zprofile`
+  but not `~/.zshrc`, and not the files bash reads. So that agents installed by
+  a line in your own shell's startup files still show up, the launcher first
+  asks your login shell (`$SHELL`, or zsh when that isn't usable) to run
+  interactively and report its `PATH`, then uses it. That covers `PATH` set in
+  `~/.zshrc`, `~/.bashrc`, or `~/.profile`. Anything those files print is
+  discarded, and if the lookup fails the `PATH` Rex gave the picker is kept. If
+  agents still show as not installed, set `PATH` in `~/.zprofile` (for example
+  `export PATH="$HOME/.local/bin:$PATH"`). The lookup runs your startup files
+  once each time the picker opens, so a slow one delays it.
+- Homebrew on Linux works the same way: keep its
+  `eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"` line in a startup file
+  your shell reads, such as `~/.bashrc` or `~/.zprofile`, or the picker won't
+  offer the Homebrew method.
 
 ## Features
 
