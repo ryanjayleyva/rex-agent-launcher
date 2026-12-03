@@ -1,5 +1,8 @@
 # rex-agent-launcher
 
+**Setup walkthrough:**
+[I Built a Rex Launcher for Terminal Coding Agents](https://rjleyva.com/posts/rex/i-built-a-rex-launcher-for-terminal-coding-agents/)
+
 A launcher for [Rex](https://www.superlogical.com/rex/docs) that starts the
 terminal coding agent you prefer with one keypress. Open it as a popup or as a
 pane beside your work, filter by name, and start the agent in the focused pane's
