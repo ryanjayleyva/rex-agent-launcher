@@ -59,17 +59,12 @@ reserved_lines=10
 launch_label="Launch in "
 state_file=${XDG_STATE_HOME:-$HOME/.local/state}/rex-agent-launcher/last
 
-# The banner comes in three sizes, picked from the terminal size so it adapts to
+# The banner comes in two sizes, picked from the terminal size so it adapts to
 # a narrow pane as well as a popup:
-#   full   31 columns, 5 rows, with an "Agent Launcher" subtitle when it fits
-#   small  16 columns, 3 rows, the same logo with two rows packed into one
-#   title  a single line, when there is no room for either
-banner_full_rows=22
-banner_full_columns=32
-banner_small_rows=18
-banner_small_columns=17
-subtitle_min_columns=52
-banner_height=5
+#   logo   13 columns, 3 rows
+#   title  a single line, when there is no room for the logo
+banner_logo_rows=18
+banner_logo_columns=14
 
 # Width of the " ● 1   " that comes before the name on every agent row.
 row_prefix_width=7
@@ -77,7 +72,6 @@ last_used_tag="   (Last used)"
 
 bold=$'\033[1m'
 dim=$'\033[2m'
-normal=$'\033[22m'
 invert=$'\033[7m'
 reset=$'\033[0m'
 
@@ -94,7 +88,7 @@ if [[ -n ${NO_COLOR-} ]]; then
   accent="" green="" yellow=""
   selected_style=$invert
   selected_text=""
-  banner_colors=("" "" "")
+  banner_color=""
 else
   accent=$'\033[34m'        # aqua
   green=$'\033[32m'         # sage
@@ -102,63 +96,25 @@ else
   # The selection bar is the accent as a background, with black text.
   selected_style=$'\033[44m\033[30m'
   selected_text=$'\033[22m\033[30m'
-  # The banner goes from rose through mauve to aqua.
-  banner_colors=($'\033[31m' $'\033[35m' $'\033[34m')
+  # The logo is the one fixed color, orange (#D97757), because the palette has
+  # no orange. It is drawn in 24-bit color when the terminal says it supports
+  # it, and with the nearest of the 256 colors otherwise.
+  if [[ ${COLORTERM-} == (truecolor|24bit) ]]; then
+    banner_color=$'\033[38;2;217;119;87m'
+  else
+    banner_color=$'\033[38;5;173m'
+  fi
 fi
 border=$dim
 
-# The banner is the word "rex" in thick block letters, in the style of the
-# OpenCode logo: every stroke is one block wide and the counters are shaded.
-# # is a block, : a shaded block, and . is empty. In the full banner each block
-# is two columns wide so it looks square, and each row takes the color of its
-# band. The small banner draws one column per block and packs two rows into one
-# with the half blocks, so it keeps the same proportions at half the size.
-build_banner() {
-  local r=("###." "#..#" "#..." "#..." "#...")
-  local e=("####" "#::#" "####" "#:::" "####")
-  local x=("#...#" ".#.#." "..#.." ".#.#." "#...#")
-  local band=(1 1 2 3 3)
-  local rows=() row out ch col top bottom
-  local first second
-
-  for row in {1..$banner_height}; do
-    rows+=("${r[row]}.${e[row]}.${x[row]}")
-  done
-
-  banner_rows=()
-  for row in {1..$banner_height}; do
-    out="${banner_colors[$band[row]]}"
-    for ch in ${(s::)rows[row]}; do
-      case $ch in
-        '#') out+="██" ;;
-        ':') out+="${dim}░░${normal}" ;;
-        *)   out+="  " ;;
-      esac
-    done
-    banner_rows+=("$out$reset")
-  done
-
-  # Rows 1-2, 3-4, and 5 on its own, in the three colors.
-  banner_small_rows_art=()
-  for first in 1 3 5; do
-    second=$(( first + 1 ))
-    out="${banner_colors[$(( (first + 1) / 2 ))]}"
-    for (( col = 1; col <= ${#rows[1]}; col++ )); do
-      top=${rows[first][col]}
-      bottom="."
-      (( second <= banner_height )) && bottom=${rows[second][col]}
-      case "$top$bottom" in
-        '##')            out+="█" ;;
-        '#.'|'#:')       out+="▀" ;;
-        '.#'|':#')       out+="▄" ;;
-        '::')            out+="${dim}░${normal}" ;;
-        *)               out+=" " ;;
-      esac
-    done
-    banner_small_rows_art+=("$out$reset")
-  done
-}
-build_banner
+# The banner is the Rex logo: three claw slashes, as if a T-rex had swiped
+# across the screen. It is drawn with half blocks, which pack two rows of blocks
+# into one line and keep them square.
+banner_rows=(
+  "${banner_color}  ▄█  ▄█  ▄█${reset}"
+  "${banner_color}▄█▀ ▄█▀ ▄█▀${reset}"
+  "${banner_color}▀   ▀   ▀${reset}"
+)
 
 # One entry per agent, in alphabetical order.
 agent_names=()
@@ -452,14 +408,12 @@ draw_agent_row() {
   fi
 }
 
-# Pick the banner size that fits the terminal: sets banner_mode to full, small,
-# or title, and header_rows to the lines it takes.
+# Pick the banner size that fits the terminal: sets banner_mode to logo or
+# title, and header_rows to the lines it takes.
 choose_banner() {
   local rows=$1 columns=$2
-  if (( rows >= banner_full_rows && columns >= banner_full_columns )); then
-    banner_mode=full header_rows=$banner_height
-  elif (( rows >= banner_small_rows && columns >= banner_small_columns )); then
-    banner_mode=small header_rows=${#banner_small_rows_art}
+  if (( rows >= banner_logo_rows && columns >= banner_logo_columns )); then
+    banner_mode=logo header_rows=${#banner_rows}
   else
     banner_mode=title header_rows=1
   fi
@@ -467,20 +421,11 @@ choose_banner() {
 
 # Print the banner chosen by choose_banner.
 draw_header() {
-  local columns=$1 row
+  local row
   case $banner_mode in
-    full)
-      for row in {1..$banner_height}; do
-        if (( row == 3 && columns >= subtitle_min_columns )); then
-          print -r -- " ${banner_rows[row]}   ${bold}Agent Launcher${reset}"
-        else
-          print -r -- " ${banner_rows[row]}"
-        fi
-      done
-      ;;
-    small)
-      for row in {1..${#banner_small_rows_art}}; do
-        print -r -- " ${banner_small_rows_art[row]}"
+    logo)
+      for row in {1..${#banner_rows}}; do
+        print -r -- " ${banner_rows[row]}"
       done
       ;;
     *)
@@ -560,7 +505,7 @@ draw() {
     launch_dir="…${launch_dir: -$(( max_dir - 1 ))}"
   fi
 
-  draw_header $terminal_columns
+  draw_header
   print -r -- "${dim}${launch_label}${launch_dir}${reset}"
   if (( filtering )); then
     print -r -- "${accent}/${reset}${filter_query}${invert} ${reset}"
