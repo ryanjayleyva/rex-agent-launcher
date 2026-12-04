@@ -69,7 +69,8 @@ Two parts are not built yet, so describe how you would do them in your issue:
 | `lib/install/mac.sh`     | the macOS installer and its table of agents       |
 | `lib/install/linux.sh`   | the Linux installer and its table of agents       |
 | `lib/login-path.sh`      | asks your shell for its `PATH`, for the launcher  |
-| `tests/login-path.sh`    | checks that lookup; CI runs it on Linux and macOS |
+| `tests/test-login-path.sh` | checks that lookup; CI runs it on Linux and macOS |
+| `tests/run.sh`           | runs every `tests/test-*.sh`; CI calls this       |
 | `lib/tui.zsh`            | `read_key` and `key_hint`, for both terminal UIs  |
 | `sessions/claude.zsh`    | the Claude Code reader for `session-browser`      |
 | `agents.conf`            | the agents the picker lists                       |
