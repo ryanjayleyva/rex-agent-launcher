@@ -38,8 +38,8 @@ jobs:
       - name: Shellcheck
         run: shellcheck --severity=warning bin/install.sh bin/handoff lib/login-path.sh tests/*.sh
 
-      - name: PATH lookup from the user's shell
-        run: bash tests/login-path.sh
+      - name: Run tests
+        run: bash tests/run.sh
 
       - name: Installer lists install methods
         run: |
