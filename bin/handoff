@@ -110,7 +110,7 @@ find_transcript() {
       return 1
     fi
     transcript=$(transcript_for_id "$argument") || {
-      echo "handoff: no Claude Code session with id $argument" >&2
+      echo "handoff: no $agent_name session with id $argument" >&2
       return 1
     }
     echo "$transcript"
@@ -118,7 +118,7 @@ find_transcript() {
     # $PWD keeps symlinks as typed, so try the real path as well.
     transcript=$(newest_transcript_in "$PWD" ||
       newest_transcript_in "$(pwd -P)") || {
-      echo "handoff: no Claude Code session found for $PWD" >&2
+      echo "handoff: no $agent_name session found for $PWD" >&2
       return 1
     }
     echo "$transcript"
