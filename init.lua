@@ -4,8 +4,8 @@
 --   require("rex-agent-launcher").setup()
 --   require("rex-agent-launcher").setup({ key = "ctrl+a>shift+y", pane_key = "ctrl+a>shift+u" })
 --
--- A third chord opens a browser of your Claude Code sessions in a pane on the
--- left: space previews one and enter copies a prompt that points an agent at it.
+-- A third chord opens a browser of your Claude Code or Pi sessions in a pane on
+-- the left: space previews one and enter copies a prompt that points an agent at it.
 --
 -- Options (all optional):
 --   key       chord that opens the picker in a popup; false to skip binding.
@@ -13,8 +13,11 @@
 --   pane_key  chord that opens the picker in a pane on the right; false to
 --             skip binding. Default "ctrl+a>shift+u"
 --   sessions_key
---             chord that opens the Claude Code session browser in a pane on the
---             left; false to skip binding. Default "ctrl+a>shift+["
+--             chord that opens the session browser in a pane on the left; false
+--             to skip binding. Default "ctrl+a>shift+["
+--   sessions_agent
+--             whose sessions the browser lists: "claude" or "pi".
+--             Default "claude"
 --   agents    path to your own agents file (see agents.conf).
 --             Default: agents.conf shipped with this repo
 --   bounds    popup size as { x, y, width, height } fractions.
@@ -96,6 +99,8 @@ function M.setup(opts)
 	if pane_key == nil then
 		pane_key = "ctrl+a>shift+u"
 	end
+	local sessions_agent = opts.sessions_agent or "claude"
+	local sessions_title = sessions_agent == "pi" and "Pi" or "Claude Code"
 	local sessions_key = opts.sessions_key
 	if sessions_key == nil then
 		sessions_key = "ctrl+a>shift+["
@@ -151,7 +156,7 @@ function M.setup(opts)
 
 	rex.action({
 		name = "browse_sessions",
-		title = "Browse Claude Code Sessions",
+		title = "Browse " .. sessions_title .. " Sessions",
 		category = "Agents",
 
 		run = function(ctx)
@@ -164,7 +169,7 @@ function M.setup(opts)
 				side = "before",
 				ratio = 1 - ratio,
 				focus = true,
-				layout = script_layout(ctx, session_browser),
+				layout = script_layout(ctx, session_browser, "--agent", sessions_agent),
 			})
 		end,
 	})
