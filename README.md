@@ -57,9 +57,9 @@ is not supported. Please [open an issue][issues] if something is off.
 - The directory the agent will start in is shown under the title.
 - The selected agent's short description shows under the list.
 - Add your own agents in [`agents.conf`](agents.conf), one line each.
-- Browse your Claude Code sessions in a pane on the left, preview one, and copy
-  a prompt that points any other agent at it. See
-  [Continue a Claude Code session in another agent](#continue-a-claude-code-session-in-another-agent).
+- Browse your Claude Code or Pi sessions in a pane on the left, preview one, and
+  copy a prompt that points any other agent at it. See
+  [Continue a Claude Code or Pi session in another agent](#continue-a-claude-code-or-pi-session-in-another-agent).
 
 ## Get started
 
@@ -240,10 +240,10 @@ Notes:
 This table comes from each agent's official docs and can change between
 versions. The Claude Code flags were also checked against `claude --help`.
 
-## Continue a Claude Code session in another agent
+## Continue a Claude Code or Pi session in another agent
 
 Resuming only works inside the agent that started the session. To give a
-different agent the context of an earlier Claude Code session, press
+different agent the context of an earlier Claude Code or Pi session, press
 `ctrl+a>shift+[`. It opens a browser of your sessions in a pane on the left,
 the same size as the picker's pane on the right.
 
@@ -256,9 +256,22 @@ the same size as the picker's pane on the right.
 ╰───────────────────────────────────────╯
 ```
 
-Every project folder in `~/.claude/projects` is a group, with the one for the
-focused pane's directory first. Each row shows how long ago the session was last
-used and its title: the one Claude Code gave it, or else your first message.
+Every project folder is a group, with the one for the focused pane's directory
+first. Each row shows how long ago the session was last used and its title: the
+one the agent gave it, or else your first message. Which agent's sessions it
+lists, and where it reads them from, depends on `sessions_agent`:
+
+| `sessions_agent`   | Sessions are read from                                        | Title                                        |
+| ------------------ | ------------------------------------------------------------- | -------------------------------------------- |
+| `"claude"` (default) | `~/.claude/projects` (`$CLAUDE_CONFIG_DIR/projects` if set) | the one Claude Code gave it, else your first message |
+| `"pi"`             | `~/.pi/agent/sessions`                                        | the name you gave it with `/name`, else your first message |
+
+```lua
+require("rex-agent-launcher").setup({ sessions_agent = "pi" })
+```
+
+A Pi session is a tree in one file, so the preview also shows a branch you went
+back from.
 
 | Key         | Action                                                      |
 | ----------- | ----------------------------------------------------------- |
@@ -274,6 +287,8 @@ The prompt it copies is:
 ```text
 Read /Users/you/.claude/projects/<project>/<session-id>.jsonl for context on the previous task.
 ```
+
+For Pi the path is `/Users/you/.pi/agent/sessions/--<project>--/<timestamp>_<session-id>.jsonl`.
 
 A green "Copied" line shows under the preview. The browser stays open, so you
 can paste the prompt into any agent that can read files, for example one you
@@ -303,7 +318,10 @@ require("rex-agent-launcher").setup({ sessions_key = "ctrl+b>s" })
 
 Without Rex, [`bin/handoff`](bin/handoff) prints and copies the same prompt. It
 uses the Claude Code session it runs in, or else the most recent one for the
-current directory, or the session ID or `.jsonl` transcript file you pass.
+current directory, or the session ID or `.jsonl` transcript file you pass. Add
+`--agent pi` to look in Pi's sessions instead. Pi sets no session ID in its
+environment, so it uses the most recent session for the current directory, or
+the ID or file you pass.
 
 ## Uninstall
 
