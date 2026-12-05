@@ -1,13 +1,14 @@
 #!/usr/bin/env zsh
-# Browse Claude Code sessions and copy a prompt that points an agent at one.
+# Browse an agent's sessions and copy a prompt that points another agent at one.
 #
-# Usage: session-browser [PROJECTS_DIRECTORY]
+# Usage: session-browser [--agent claude|pi] [PROJECTS_DIRECTORY]
 #
-# PROJECTS_DIRECTORY defaults to $CLAUDE_CONFIG_DIR/projects, or to
-# ~/.claude/projects. Every project folder in it is a group, and every session
-# in the folder is a row, newest first. The project for the current directory
-# comes first. A row shows how long ago the session was last used and its title:
-# the one Claude Code gave it, or else your first message.
+# --agent picks whose sessions to read, Claude Code by default. PROJECTS_DIRECTORY
+# defaults to $CLAUDE_CONFIG_DIR/projects, or to ~/.claude/projects, for Claude
+# Code, and to ~/.pi/agent/sessions for Pi. Every project folder in it is a
+# group, and every session in the folder is a row, newest first. The project for
+# the current directory comes first. A row shows how long ago the session was
+# last used and its title: the one the agent gave it, or else your first message.
 #
 # Keys:
 #   j/k, down/up  move the selection
@@ -28,13 +29,28 @@
 #
 # Titles and previews need jq. Without it, rows show the session id.
 #
-# What is specific to Claude Code, such as where its sessions are and how to
-# read a title or a preview from one, is in sessions/claude.zsh.
+# What is specific to an agent, such as where its sessions are and how to read a
+# title or a preview from one, is in sessions/<agent>.zsh.
 
 zmodload zsh/stat zsh/datetime
 
-# Where Claude Code keeps its sessions and how to read them.
-source "${0:A:h:h}/sessions/claude.zsh"
+agent=claude
+if [[ ${1:-} == --agent ]]; then
+  if (( $# < 2 )); then
+    print -u2 "session-browser: --agent needs a name"
+    exit 1
+  fi
+  agent=$2
+  shift 2
+fi
+# The name is a file name, so only a reader that ships in sessions/ is used.
+if [[ ! $agent =~ ^[a-z]+$ || ! -f ${0:A:h:h}/sessions/$agent.zsh ]]; then
+  print -u2 "session-browser: no reader for agent: $agent"
+  exit 1
+fi
+
+# Where the agent keeps its sessions and how to read them.
+source "${0:A:h:h}/sessions/$agent.zsh"
 
 projects_directory=${1:-$default_projects_directory}
 handoff_script=${0:A:h}/handoff
