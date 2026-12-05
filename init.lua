@@ -2,19 +2,20 @@
 -- popup or as a pane on the right of the focused pane.
 --
 --   require("rex-agent-launcher").setup()
---   require("rex-agent-launcher").setup({ key = "ctrl+a>shift+y", pane_key = "ctrl+a>shift+u" })
+--   require("rex-agent-launcher").setup({ popup_key = "ctrl+a>shift+y", pane_key = "ctrl+a>shift+u" })
 --
 -- A third chord opens a browser of your Claude Code or Pi sessions in a pane on
 -- the left: space previews one and enter copies a prompt that points an agent at it.
 --
 -- Options (all optional):
---   key       chord that opens the picker in a popup; false to skip binding.
---             Default "ctrl+a>shift+y"
---   pane_key  chord that opens the picker in a pane on the right; false to
+--   popup_key chord that opens the picker in a popup, or false to skip binding.
+--             Default "ctrl+a>shift+y". The old name, key, works until
+--             February 2027 and is removed in March 2027.
+--   pane_key  chord that opens the picker in a pane on the right, or false to
 --             skip binding. Default "ctrl+a>shift+u"
 --   sessions_key
---             chord that opens the session browser in a pane on the left; false
---             to skip binding. Default "ctrl+a>shift+["
+--             chord that opens the session browser in a pane on the left, or
+--             false to skip binding. Default "ctrl+a>shift+["
 --   sessions_agent
 --             whose sessions the browser lists: "claude" or "pi".
 --             Default "claude"
@@ -91,9 +92,12 @@ function M.setup(opts)
 	local agents = opts.agents or (dir .. "/agents.conf")
 	local bounds = opts.bounds or { 0.1, 0.1, 0.8, 0.8 }
 	local ratio = opts.ratio or 0.65
-	local key = opts.key
-	if key == nil then
-		key = "ctrl+a>shift+y"
+	local popup_key = opts.popup_key
+	if popup_key == nil then
+		popup_key = opts.key -- deprecated, remove in March 2027
+	end
+	if popup_key == nil then
+		popup_key = "ctrl+a>shift+y"
 	end
 	local pane_key = opts.pane_key
 	if pane_key == nil then
@@ -118,7 +122,7 @@ function M.setup(opts)
 		})
 	end
 
-	-- The picker block is the same in both views; only where it opens differs.
+	-- The picker block is the same in both views. Only where it opens differs.
 	local function picker_layout(ctx)
 		return script_layout(ctx, picker, agents)
 	end
@@ -174,8 +178,8 @@ function M.setup(opts)
 		end,
 	})
 
-	if key then
-		rex.bind(key, "launch_agent")
+	if popup_key then
+		rex.bind(popup_key, "launch_agent")
 	end
 	if pane_key then
 		rex.bind(pane_key, "launch_agent_pane")
