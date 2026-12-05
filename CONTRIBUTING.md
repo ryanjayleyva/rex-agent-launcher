@@ -6,19 +6,20 @@ right now is session support for more agents.
 ## Where help is needed
 
 The launcher itself already lists many agents in [`agents.conf`](agents.conf).
-What is agent-specific is reading an agent's past sessions. Today only Claude
-Code has a reader, [`sessions/claude.zsh`](sessions/claude.zsh), which
-[`bin/session-browser`](bin/session-browser) uses, and
-[`bin/handoff`](bin/handoff) has its own lookup for Claude Code.
+What is agent-specific is reading an agent's past sessions. Claude Code and Pi
+have a reader, [`sessions/claude.zsh`](sessions/claude.zsh) and
+[`sessions/pi.zsh`](sessions/pi.zsh), which
+[`bin/session-browser`](bin/session-browser) picks with `--agent`, and
+[`bin/handoff`](bin/handoff) has its own lookup for each.
 
 | Agent       | Session support | Who                 |
 |-------------|-----------------|---------------------|
 | Claude Code | Done            | maintainer          |
-| Pi          | In progress     | maintainer          |
+| Pi          | Done            | maintainer          |
 | OpenCode    | In progress     | maintainer          |
 | Any other   | Help wanted     | open an issue first |
 
-Please don't start on Pi or OpenCode. For any other agent, open an issue
+Please don't start on OpenCode. For any other agent, open an issue
 saying which one you'll take, so two people don't build the same thing.
 
 ## Other ideas are welcome
@@ -49,13 +50,16 @@ Then add:
 - A short section in the README, like the one for Claude Code, naming the
   folder the sessions are read from and what the prompt contains.
 
-Two parts are not built yet, so describe how you would do them in your issue:
+- `bin/session-browser` takes the reader's name from `--agent`, so
+  `sessions/<agent>.zsh` is picked up by name. Allow it in `bin/handoff` and
+  in the `sessions_agent` option of `init.lua` too.
+- `bin/handoff` is a bash script and can't use a zsh reader, so it has its own
+  copy of the rule that turns a directory into the agent's project folder, and
+  of how a session id maps to a file. Add yours next to the Claude Code and Pi
+  ones, and keep the two copies in step.
 
-- `session-browser` sources `sessions/claude.zsh` only. How it picks between
-  readers, or shows the sessions of several agents, is still open.
-- `handoff` is a bash script and only finds Claude Code transcripts, so it
-  can't use a zsh reader. How it prints the prompt for another agent is
-  still open.
+Showing the sessions of several agents in one browser is still open, so describe
+how you would do it in your issue.
 
 ## Project layout
 
@@ -73,6 +77,7 @@ Two parts are not built yet, so describe how you would do them in your issue:
 | `tests/run.sh`           | runs every `tests/test-*.sh`; CI calls this       |
 | `lib/tui.zsh`            | `read_key` and `key_hint`, for both terminal UIs  |
 | `sessions/claude.zsh`    | the Claude Code reader for `session-browser`      |
+| `sessions/pi.zsh`        | the Pi reader for `session-browser`               |
 | `agents.conf`            | the agents the picker lists                       |
 | `init.lua`               | the Rex plugin: the keys and the panes they open  |
 
