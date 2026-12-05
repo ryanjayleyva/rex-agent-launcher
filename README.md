@@ -23,39 +23,16 @@ Open the picker in one of two views:
 Runs on macOS and Linux. Requires `zsh` (`apt install zsh`, `dnf install zsh`,
 or `pacman -S zsh` on Linux).
 
-A GitHub Actions workflow runs the tests and script checks on Ubuntu and macOS
-on every push. The launcher hasn't been tried by hand on a Linux desktop, and Windows
-is not supported. Please [open an issue][issues] if something is off.
-
-- Install pages open with `open` on macOS, and with `xdg-open` (or `wslview` on
-  WSL) on Linux when a graphical session is available. Otherwise the picker
-  prints the URL.
-- The picker itself runs as `zsh -l`, which reads `~/.zshenv` and `~/.zprofile`
-  but not `~/.zshrc`, and not the files bash reads. So that agents installed by
-  a line in your own shell's startup files still show up, the launcher first
-  asks your login shell (`$SHELL`, or zsh when that isn't usable) to run
-  interactively and report its `PATH`, then uses it. That covers `PATH` set in
-  `~/.zshrc`, `~/.bashrc`, or `~/.profile`. Anything those files print is
-  discarded, and if the lookup fails the `PATH` Rex gave the picker is kept. If
-  agents still show as not installed, set `PATH` in `~/.zprofile` (for example
-  `export PATH="$HOME/.local/bin:$PATH"`). The lookup runs your startup files
-  once each time the picker opens, so a slow one delays it.
-- Homebrew on Linux works the same way: keep its
-  `eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"` line in a startup file
-  your shell reads, such as `~/.bashrc` or `~/.zprofile`, or the picker won't
-  offer the Homebrew method.
+The launcher hasn't been tried by hand on a Linux machine. Please
+[open an issue][issues] if something is off.
 
 ## Features
 
-- Open the picker as a popup or as a pane on the right, so you can keep your
-  terminal in view while the agent runs.
 - Installed agents are listed first. The rest sit in a collapsed "Not installed"
   group.
 - Install a missing agent from the picker with Homebrew, curl, or npm.
 - Type to filter the list by name.
 - The agent you launched last is preselected and tagged `(Last used)`.
-- The directory the agent will start in is shown under the title.
-- The selected agent's short description shows under the list.
 - Add your own agents in [`agents.conf`](agents.conf), one line each.
 - Browse your Claude Code or Pi sessions in a pane on the left, preview one, and
   copy a prompt that points any other agent at it. See
@@ -70,7 +47,8 @@ is not supported. Please [open an issue][issues] if something is off.
      ~/.config/rex/rex-agent-launcher
    ```
 
-2. Add this to `~/.config/rex/init.lua`:
+2. Add this line to `~/.config/rex/init.lua`. If you already have one, add it
+   below your existing lines and keep the rest as is:
 
    ```lua
    require("rex-agent-launcher").setup()
@@ -86,25 +64,74 @@ is not supported. Please [open an issue][issues] if something is off.
 4. Press `ctrl+a>shift+y` to open the picker in a popup, or `ctrl+a>shift+u`
    to open it in a pane on the right. Select an agent and press `enter`.
 
-The picker doesn't bind a close key. Bind `pane.close` so you can always leave
+The picker doesn't bind a close key. Bind `pane.close` so you can always exit
 the popup or pane:
 
 ```lua
 rex.bind("ctrl+a>x", "pane.close")
 ```
 
+**Agent shows as "Not installed" but it is?** Set its `PATH` in `~/.zprofile`,
+for example `export PATH="$HOME/.local/bin:$PATH"`. On Linux, keep your
+Homebrew `eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"` line there
+too.
+
 ## Change the keys
 
-The default popup key is `ctrl+a>shift+y`. Change it with `key`:
+The launcher binds three keys. Each is an option you pass to `setup()`:
+
+| Option         | Default          | Opens                  | Action              |
+| -------------- | ---------------- | ---------------------- | ------------------- |
+| `popup_key`    | `ctrl+a>shift+y` | picker as a popup      | `launch_agent`      |
+| `pane_key`     | `ctrl+a>shift+u` | picker in a right pane | `launch_agent_pane` |
+| `sessions_key` | `ctrl+a>shift+[` | session browser        | `browse_sessions`   |
+
+### Change a key
+
+1. Open `~/.config/rex/init.lua` and find the `setup()` line from
+   [Get started](#get-started).
+2. Set the keys you want inside it. The default is every key as shown here:
+
+   ```lua
+   -- default
+   require("rex-agent-launcher").setup({
+     popup_key = "ctrl+a>shift+y",    -- popup
+     pane_key = "ctrl+a>shift+u",     -- pane on the right
+     sessions_key = "ctrl+a>shift+[", -- session browser
+   })
+   ```
+
+   To change them, replace the keys. Leave out any you want to keep:
+
+   ```lua
+   -- changed
+   require("rex-agent-launcher").setup({
+     popup_key = "ctrl+space>a",
+     pane_key = "ctrl+space>u",
+     sessions_key = "ctrl+space>s",
+   })
+   ```
+
+3. Check and reload, then press the new key:
+
+   ```bash
+   rex config check
+   rex config reload
+   ```
+
+> [!NOTE]
+> `key` was renamed to `popup_key` to describe it better. `key` keeps working
+> through February 2027 and is removed in March 2027. If your `init.lua` still
+> sets `key`, rename it to `popup_key` before then, or the popup will fall back
+> to the default `ctrl+a>shift+y`.
+
+### Bind a key yourself
+
+To use your own `rex.bind` instead, turn the launcher's binding off with `false`
+and bind the action from the table above:
 
 ```lua
-require("rex-agent-launcher").setup({ key = "ctrl+space>a" })
-```
-
-To bind it yourself, pass `key = false` and bind the `launch_agent` action:
-
-```lua
-require("rex-agent-launcher").setup({ key = false })
+require("rex-agent-launcher").setup({ popup_key = false })
 rex.bind("ctrl+b>a", "launch_agent")
 ```
 
@@ -114,16 +141,14 @@ rex.bind("ctrl+b>a", "launch_agent")
 
 `ctrl+a>shift+u` opens the same picker in a new pane to the right of the
 focused one instead of a popup, so you can keep your terminal in view while the
-agent runs. The `launch_agent_pane` action does this. Change the key with
-`pane_key`, or the share of the width the existing pane keeps with `ratio`
-(0 to 1, default `0.65`, so the picker takes the right 35%):
+agent runs. To change the key, see [Change the keys](#change-the-keys).
+
+Set `ratio` to change the share of the width the existing pane keeps (0 to 1,
+default `0.65`, so the picker takes the right 35%):
 
 ```lua
-require("rex-agent-launcher").setup({ pane_key = "ctrl+b>u", ratio = 0.4 })
+require("rex-agent-launcher").setup({ ratio = 0.4 })
 ```
-
-Pass `pane_key = false` to skip the binding and bind `launch_agent_pane`
-yourself, as with `key` above. See [Change the keys](#change-the-keys).
 
 ## Picker keys
 
@@ -167,18 +192,10 @@ The install runs in the picker, and when it finishes the agent moves to the
 
 - Homebrew on Linux has no casks, so the agents that macOS installs with a cask
   are curl-only there.
-- The curl method downloads the script first and then runs it, so a dropped
-  connection can't run half a script.
 - Which methods appear depends on the agent. For example, Auggie installs with
   npm only, and Trae Agent only has its install page.
 - Some installers change `PATH` for new shells only. If the picker says the
   agent is installed but not on `PATH`, open a new shell.
-- Windows has no installer yet, so the picker shows the install page.
-
-The install logic lives in [`bin/install.sh`](bin/install.sh), which picks
-[`lib/install/mac.sh`](lib/install/mac.sh) or
-[`lib/install/linux.sh`](lib/install/linux.sh) for your OS. To check what an
-agent offers on your machine, run `bin/install.sh claude --options`.
 
 ## Launch with arguments
 
@@ -261,10 +278,10 @@ first. Each row shows how long ago the session was last used and its title: the
 one the agent gave it, or else your first message. Which agent's sessions it
 lists, and where it reads them from, depends on `sessions_agent`:
 
-| `sessions_agent`   | Sessions are read from                                        | Title                                        |
-| ------------------ | ------------------------------------------------------------- | -------------------------------------------- |
-| `"claude"` (default) | `~/.claude/projects` (`$CLAUDE_CONFIG_DIR/projects` if set) | the one Claude Code gave it, else your first message |
-| `"pi"`             | `~/.pi/agent/sessions`                                        | the name you gave it with `/name`, else your first message |
+| `sessions_agent`     | Sessions are read from                                      | Title                                                      |
+| -------------------- | ----------------------------------------------------------- | ---------------------------------------------------------- |
+| `"claude"` (default) | `~/.claude/projects` (`$CLAUDE_CONFIG_DIR/projects` if set) | the one Claude Code gave it, else your first message       |
+| `"pi"`               | `~/.pi/agent/sessions`                                      | the name you gave it with `/name`, else your first message |
 
 ```lua
 require("rex-agent-launcher").setup({ sessions_agent = "pi" })
@@ -295,21 +312,11 @@ can paste the prompt into any agent that can read files, for example one you
 open with `ctrl+a>shift+u`, and come back for another session. Close it with
 `q`.
 
-The path is absolute because an agent's file reader may not expand `~`.
-
-The copy goes to your clipboard with the system's tool (`pbcopy`, `wl-copy`,
-`xclip`, or `xsel`) and with an escape sequence that Rex handles itself, so it
-also works over ssh and on Linux without a clipboard tool.
-
 Titles and the preview need [`jq`](https://jqlang.org). Without it the rows show
 the session ID and the preview says to install it.
 
-Change the key with `sessions_key`, or pass `sessions_key = false` and bind the
-`browse_sessions` action yourself. The pane uses the same `ratio` as the picker.
-
-```lua
-require("rex-agent-launcher").setup({ sessions_key = "ctrl+b>s" })
-```
+To change the key, see [Change the keys](#change-the-keys). The pane uses the
+same `ratio` as the picker.
 
 > [!WARNING]
 > The prompt only holds the path, but the transcript it points to has everything
