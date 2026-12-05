@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
-# Print a prompt that points a new agent at a previous Claude Code session, and
-# copy it to the clipboard.
+# Print a prompt that points a new agent at a previous Claude Code or Pi
+# session, and copy it to the clipboard.
 #
-# Usage: handoff [session-id | transcript-file]
+# Usage: handoff [--agent claude|pi] [session-id | transcript-file]
+#
+# --agent says whose sessions an id or the current directory is looked up in. It
+# is Claude Code by default, and it makes no difference for a transcript file.
 #
 # Paste the prompt into any agent that can read files and it picks up the task
 # from the earlier conversation. session-browser, next to this file, does the
@@ -15,7 +18,8 @@
 #
 # A transcript file, which is one ending in .jsonl, is used as it is, with its
 # path made absolute. Without an argument, it uses the first of these:
-#   1. $CLAUDE_CODE_SESSION_ID, which is set inside a Claude Code session
+#   1. $CLAUDE_CODE_SESSION_ID, which is set inside a Claude Code session (Pi
+#      sets nothing like it, so with --agent pi this is skipped)
 #   2. the most recently active session in the current directory
 #
 # Exit statuses:
@@ -141,12 +145,33 @@ copy_to_clipboard() {
   fi
 }
 
+if [[ ${1:-} == --agent ]]; then
+  case ${2:-} in
+    claude) ;;
+    pi)
+      agent=pi
+      agent_name=Pi
+      projects_directory=$HOME/.pi/agent/sessions
+      ;;
+    *)
+      print_usage >&2
+      exit 1
+      ;;
+  esac
+  shift 2
+fi
+
 if (($# > 1)) || [[ ${1:-} == -* ]]; then
   print_usage >&2
   exit 1
 fi
 
-transcript=$(find_transcript "${1:-${CLAUDE_CODE_SESSION_ID:-}}") || exit 1
+# Only Claude Code sets a session id in its environment.
+session_argument=${1:-}
+if [[ -z $session_argument && $agent == claude ]]; then
+  session_argument=${CLAUDE_CODE_SESSION_ID:-}
+fi
+transcript=$(find_transcript "$session_argument") || exit 1
 
 # A path with spaces in it goes in quotes, so the agent reads it as one path.
 reference=$transcript
