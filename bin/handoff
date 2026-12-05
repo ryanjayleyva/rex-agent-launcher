@@ -23,6 +23,8 @@
 
 set -euo pipefail
 
+agent=claude
+agent_name="Claude Code"
 projects_directory=${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects
 
 # Print the usage text from the header comment above.
@@ -30,14 +32,26 @@ print_usage() {
   sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p;}' "$0"
 }
 
-# Print the folder Claude Code keeps this directory's sessions in. It is the
-# directory path with every character that is not a letter or digit replaced by
-# a dash, so /Users/me/my.app becomes -Users-me-my-app. project_folder_for in
-# sessions/claude.zsh has the same rule for session-browser. It is written
-# twice because this script is bash and cannot source a zsh file.
+# Print the folder the agent keeps this directory's sessions in.
+#
+# Claude Code: the directory path with every character that is not a letter or
+# digit replaced by a dash, so /Users/me/my.app becomes -Users-me-my-app.
+#
+# Pi: the path without its leading separator, with "/", "\" and ":" replaced by
+# a dash, between two pairs of dashes, so /Users/me/my.app becomes
+# --Users-me-my.app--.
+#
+# project_folder_for in sessions/claude.zsh and in sessions/pi.zsh has the same
+# rules for session-browser. They are written twice because this script is bash
+# and cannot source a zsh file.
 project_directory_for() {
   local directory=$1
-  echo "$projects_directory/${directory//[^a-zA-Z0-9]/-}"
+  if [[ $agent == pi ]]; then
+    directory=${directory#[/\\]}
+    echo "$projects_directory/--${directory//[\/\\:]/-}--"
+  else
+    echo "$projects_directory/${directory//[^a-zA-Z0-9]/-}"
+  fi
 }
 
 # Print the path of the transcript for a session id, or fail when none exists.
