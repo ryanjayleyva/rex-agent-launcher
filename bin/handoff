@@ -61,7 +61,9 @@ transcript_for_id() {
   local session_id=$1
   local transcript
 
-  for transcript in "$projects_directory"/*/"$session_id".jsonl; do
+  # Pi puts a timestamp and an underscore before the id in the file name.
+  for transcript in "$projects_directory"/*/"$session_id".jsonl \
+    "$projects_directory"/*/*_"$session_id".jsonl; do
     if [[ -f $transcript ]]; then
       echo "$transcript"
       return
