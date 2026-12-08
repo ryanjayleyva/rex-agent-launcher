@@ -136,12 +136,24 @@ The launcher binds four keys. Each is an option you pass to `setup()`:
 ### Bind a key yourself
 
 To use your own `rex.bind` instead, turn the launcher's binding off with `false`
-and bind the action from the table above:
+and bind the action from the table above. Here every key is bound by hand:
 
 ```lua
-require("rex-agent-launcher").setup({ popup_key = false })
+require("rex-agent-launcher").setup({
+  popup_key = false,
+  pane_key = false,
+  sessions_key = false,
+  close_key = false,
+})
+
 rex.bind("ctrl+b>a", "launch_agent")
+rex.bind("ctrl+b>u", "launch_agent_pane")
+rex.bind("ctrl+b>s", "browse_sessions")
+rex.bind("ctrl+b>x", "pane.close")
 ```
+
+You can mix both ways. Turn off only the keys you want to bind yourself and
+leave the rest at their defaults.
 
 ## Open in a pane on the right
 
