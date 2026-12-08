@@ -73,10 +73,13 @@ If you already bind `pane.close`, set `close_key = false`. If any of the
 launcher's keys is already bound in your config, or does nothing, change it in
 [Change the keys](#change-the-keys).
 
-**Agent shows as "Not installed" but it is?** Set its `PATH` in `~/.zprofile`,
-for example `export PATH="$HOME/.local/bin:$PATH"`. On Linux, keep your
-Homebrew `eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"` line there
-too.
+**Agent shows as "Not installed" but it is?** The launcher reads your shell's
+`PATH`, including `~/.zshrc`, so an agent on your `PATH` in a new terminal
+should show up. If one doesn't, check that `which <agent>` works in a fresh
+terminal. If it does and the picker still misses it, put the line in
+`~/.zprofile` instead, for example `export PATH="$HOME/.local/bin:$PATH"`. On
+Linux, keep your Homebrew `eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"`
+line there too.
 
 ## Change the keys
 
