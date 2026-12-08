@@ -16,6 +16,9 @@
 --   sessions_key
 --             chord that opens the session browser in a pane on the left, or
 --             false to skip binding. Default "ctrl+a>shift+["
+--   close_key chord that closes the focused pane, so you can always leave the
+--             picker or the session browser, or false to skip binding (do this
+--             if you already bind pane.close). Default "ctrl+a>x"
 --   sessions_agent
 --             whose sessions the browser lists: "claude" or "pi".
 --             Default "claude"
@@ -103,6 +106,10 @@ function M.setup(opts)
 	if pane_key == nil then
 		pane_key = "ctrl+a>shift+u"
 	end
+	local close_key = opts.close_key
+	if close_key == nil then
+		close_key = "ctrl+a>x"
+	end
 	local sessions_agent = opts.sessions_agent or "claude"
 	local sessions_title = sessions_agent == "pi" and "Pi" or "Claude Code"
 	local sessions_key = opts.sessions_key
@@ -186,6 +193,9 @@ function M.setup(opts)
 	end
 	if sessions_key then
 		rex.bind(sessions_key, "browse_sessions")
+	end
+	if close_key then
+		rex.bind(close_key, "pane.close")
 	end
 end
 

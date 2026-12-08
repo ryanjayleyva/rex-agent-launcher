@@ -63,13 +63,15 @@ The launcher hasn't been tried by hand on a Linux machine. Please
 
 4. Press `ctrl+a>shift+y` to open the picker in a popup, or `ctrl+a>shift+u`
    to open it in a pane on the right. Select an agent and press `enter`.
+   Press `ctrl+a>x` to close the popup or pane.
 
-The picker doesn't bind a close key. Bind `pane.close` so you can always exit
-the popup or pane:
+   `ctrl+a>shift+y` is a chord: press `ctrl+a`, release it, then press
+   `shift+y`.
 
-```lua
-rex.bind("ctrl+a>x", "pane.close")
-```
+The launcher also binds `ctrl+a>x` to `pane.close`, so you can always exit.
+If you already bind `pane.close`, set `close_key = false`. If any of the
+launcher's keys is already bound in your config, or does nothing, change it in
+[Change the keys](#change-the-keys).
 
 **Agent shows as "Not installed" but it is?** Set its `PATH` in `~/.zprofile`,
 for example `export PATH="$HOME/.local/bin:$PATH"`. On Linux, keep your
@@ -78,13 +80,14 @@ too.
 
 ## Change the keys
 
-The launcher binds three keys. Each is an option you pass to `setup()`:
+The launcher binds four keys. Each is an option you pass to `setup()`:
 
-| Option         | Default          | Opens                  | Action              |
-| -------------- | ---------------- | ---------------------- | ------------------- |
-| `popup_key`    | `ctrl+a>shift+y` | picker as a popup      | `launch_agent`      |
-| `pane_key`     | `ctrl+a>shift+u` | picker in a right pane | `launch_agent_pane` |
-| `sessions_key` | `ctrl+a>shift+[` | session browser        | `browse_sessions`   |
+| Option         | Default          | Opens                   | Action              |
+| -------------- | ---------------- | ----------------------- | ------------------- |
+| `popup_key`    | `ctrl+a>shift+y` | picker as a popup       | `launch_agent`      |
+| `pane_key`     | `ctrl+a>shift+u` | picker in a right pane  | `launch_agent_pane` |
+| `sessions_key` | `ctrl+a>shift+[` | session browser         | `browse_sessions`   |
+| `close_key`    | `ctrl+a>x`       | closes the focused pane | `pane.close`        |
 
 ### Change a key
 
@@ -98,6 +101,7 @@ The launcher binds three keys. Each is an option you pass to `setup()`:
      popup_key = "ctrl+a>shift+y",    -- popup
      pane_key = "ctrl+a>shift+u",     -- pane on the right
      sessions_key = "ctrl+a>shift+[", -- session browser
+     close_key = "ctrl+a>x",          -- close the focused pane
    })
    ```
 
@@ -109,6 +113,7 @@ The launcher binds three keys. Each is an option you pass to `setup()`:
      popup_key = "ctrl+space>a",
      pane_key = "ctrl+space>u",
      sessions_key = "ctrl+space>s",
+     close_key = "ctrl+space>x",
    })
    ```
 
@@ -329,6 +334,13 @@ current directory, or the session ID or `.jsonl` transcript file you pass. Add
 `--agent pi` to look in Pi's sessions instead. Pi sets no session ID in its
 environment, so it uses the most recent session for the current directory, or
 the ID or file you pass.
+
+## Update
+
+```bash
+git -C ~/.config/rex/rex-agent-launcher pull
+rex config reload
+```
 
 ## Uninstall
 
