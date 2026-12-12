@@ -1,3 +1,5 @@
+# shellcheck shell=bash
+# shellcheck disable=SC2154  # installer_name is set by mac.sh/linux.sh, which source this
 # The part of installing an agent that is the same on every OS: check the
 # arguments, find the ways this agent can be installed here, then list them or
 # run one.
